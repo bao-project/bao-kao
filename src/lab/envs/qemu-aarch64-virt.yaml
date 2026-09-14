@@ -1,0 +1,36 @@
+# Fake QEMU board served on this machine by:
+#   python3 src/lab/fakeboard/fakeboard.py
+# Copy and edit the addresses for a fake board hosted elsewhere.
+targets:
+  main:
+    resources:
+      NetworkSerialPort:
+        host: 127.0.0.1
+        port: 5001
+        protocol: raw
+      HttpDigitalOutput:
+        url: http://127.0.0.1:5002/power
+        body_asserted: "1"
+        body_deasserted: "0"
+      FakeBoardStorage:
+        url: http://127.0.0.1:5002/flash
+      TFTPProvider:
+        internal: /tmp/kao-fakeboard/tftp
+        external: ""
+    drivers:
+      SerialDriver: {}
+      HttpDigitalOutputDriver: {}
+      DigitalOutputPowerDriver:
+        delay: 1.0
+      FakeBoardStorageDriver: {}
+      TFTPProviderDriver: {}
+      UBootDriver:
+        prompt: "=> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60
+    options:
+      # the TFTP server as the board sees it (QEMU user networking host)
+      serverip: 10.0.2.2
+imports:
+  - !template "$LG_KAO_LAB/drivers/fakeboard.py"
