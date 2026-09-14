@@ -31,6 +31,10 @@ def uboot_net_boot(session, run_bin, load_addr, timeout=120):
     if serverip:
         uboot.run_check(f"setenv serverip {serverip}")
     if path.startswith("http://") or path.startswith("https://"):
+        if session.option("uboot_wget", "url") == "legacy":
+            # U-Boot without lwIP takes "host:path", not a URL, and only port 80
+            host, _, file_path = path.split("://", 1)[1].partition("/")
+            path = f"{host.split(':')[0]}:/{file_path}"
         uboot.run_check(f"wget {load_addr} {path}", timeout=timeout)
     else:
         uboot.run_check(f"tftpboot {load_addr} {path}", timeout=timeout)
