@@ -1,7 +1,7 @@
 # ZCU104 behind a labgrid exporter, reached through a place on the coordinator.
 #
 #   labgrid-client -p zcu104-1 acquire
-#   LG_COORDINATOR=lab:20408 kao ... --lg-env zcu104-remote.yaml --lg-place zcu104-1
+#   LG_COORDINATOR=lab:20408 LG_PROXY=lab kao ... --lg-env zcu104-remote.yaml --lg-place zcu104-1
 #
 # The resources (console0, power outlet, HTTP provider) come from the
 # exporter; only the drivers are declared here. The exporter's group must
