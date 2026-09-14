@@ -189,10 +189,12 @@ python3 tests/kao/src/lab/fakeboard/fakeboard.py       # in another terminal
 LG_ENV=tests/kao/src/lab/envs/qemu-aarch64-virt.yaml make tests PLATFORM=qemu-aarch64-virt
 ```
 
-The first run builds a lab variant of the QEMU firmware (U-Boot waits at its
-prompt instead of jumping to a fixed address) and flashes it into the fake
-board. Without `--lg-env` the QEMU platform keeps launching QEMU locally as
-before; the fake board only exists to develop and test the labgrid path.
+The first run builds the QEMU firmware and flashes it into the fake board.
+The firmware is the same one the local QEMU launch uses: U-Boot autoboots
+after two seconds, and on a lab board kao interrupts that autoboot and drives
+the prompt instead. Without `--lg-env` the QEMU platform keeps launching QEMU
+locally as before; the fake board only exists to develop and test the labgrid
+path.
 
 ### A ZCU104 on the desk
 
@@ -207,10 +209,9 @@ number and this machine's address, serve the provider directory on port 80
 LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104
 ```
 
-kao builds a lab variant of BOOT.bin (U-Boot with a two second autoboot
-delay and no boot command) under `wrkdir/platforms/firmware-lab/`; the SD
-card is not reachable from kao, so copy that BOOT.bin to the card's boot
-partition once. Every run then power cycles the board, stops U-Boot at its
+kao builds BOOT.bin under `wrkdir/platforms/firmware/prebuilt_firmware/`
+as for any other run; the SD card is not reachable from kao, so copy that
+BOOT.bin to the card's boot partition once. Every run then power cycles the board, stops U-Boot at its
 prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it. Without an
 EG-PMS2, switch the environment to `ManualPowerDriver` and kao asks you to
 power cycle the board when it needs to.

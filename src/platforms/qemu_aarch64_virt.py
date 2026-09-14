@@ -50,6 +50,7 @@ class QemuAarch64Virt(GenericEmulator):  # pylint: disable=too-many-instance-att
         """Initialize platform-specific paths and defaults."""
         super().__init__(wrkdir)
         self.firmware_dir = f"{wrkdir}/platforms/firmware"
+        self.firmware_image = f"{self.firmware_dir}/flash.bin"
         self.load_addr = "0x50000000"
         self.srcs_dir = f"{wrkdir}/platforms/qemu_aarch64_virt"
         self.qemu_version = "7.2.0"
@@ -131,24 +132,7 @@ class QemuAarch64Virt(GenericEmulator):  # pylint: disable=too-many-instance-att
         atf_instance = Atf(self.firmware_dir)
         atf_instance.build("qemu-aarch64-virt", uboot_bin, self.toolchain, gic_version)
         atf_instance.install("qemu-aarch64-virt", self.firmware_dir)
-
-    def lg_firmware(self, interrupt_flags=None, build=True):
-        """Return the flash image for a lab board: U-Boot stops at its prompt."""
-        lab_dir = f"{self.firmware_dir}-lab"
-        flash_bin = os.path.join(lab_dir, "flash.bin")
-        if not build:
-            if not os.path.isfile(flash_bin):
-                raise FileNotFoundError(f"{flash_bin} missing; run without --no-firmware-build")
-            return flash_bin
-
-        gic_version = "GICV3"
-        if interrupt_flags:
-            gic_version = interrupt_flags.get("GIC_version", "GICV3")
-        uboot_bin = Uboot(lab_dir).build("qemu-aarch64-virt", self.toolchain, variant="lab")
-        atf_instance = Atf(lab_dir)
-        atf_instance.build("qemu-aarch64-virt", uboot_bin, self.toolchain, gic_version)
-        atf_instance.install("qemu-aarch64-virt", lab_dir)
-        return flash_bin
+        self.firmware_image = f"{self.firmware_dir}/flash.bin"
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
         """Power cycle the lab board and load run_bin through U-Boot."""

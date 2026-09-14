@@ -295,6 +295,7 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         self.cpu_freq = CPU_FREQ
         self.timer_freq = TIMER_FREQ
         self.platform_name = "zcu104"
+        self.firmware_image = f"{self.firmware_dir}/prebuilt_firmware/zcu104-zynqmp/BOOT.bin"
         self.load_addr = "0x200000"
 
         os.makedirs(self.firmware_dir, exist_ok=True)
@@ -312,58 +313,35 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         self.toolchain = toolchain_instance.install()
 
     def build_firmware(self, _run_bin=None, _interrupt_flags=None):
-        """
-        Build firmware artifacts required by the ZCU104 platform.
-
-        Args:
-            _run_bin (str | None): Unused runtime binary path.
-            _interrupt_flags (object | None): Unused interrupt-related options.
-        """
-        self._build_boot_bin(self.firmware_dir)
-
-    def _build_boot_bin(self, firmware_dir, variant=None):
         """Build U-Boot and wrap it with the prebuilt Xilinx firmware into BOOT.bin."""
-        uboot_instance = uboot(firmware_dir)
-        uboot_bin = uboot_instance.build("zcu104", self.toolchain, variant=variant)
+        uboot_instance = uboot(self.firmware_dir)
+        uboot_bin = uboot_instance.build("zcu104", self.toolchain)
         uboot_elf = uboot_bin.replace(".bin", ".elf")
 
         clone_cmd = [
             "git", "clone",
             "--branch", self.prebuilt_firmware_version,
             self.prebuilt_firmware,
-            f"{firmware_dir}/prebuilt_firmware",
+            f"{self.firmware_dir}/prebuilt_firmware",
         ]
 
-        prebuilt_dir = f"{firmware_dir}/prebuilt_firmware"
+        prebuilt_dir = f"{self.firmware_dir}/prebuilt_firmware"
         if os.path.exists(prebuilt_dir):
             shutil.rmtree(prebuilt_dir)
 
-        super().run_command(clone_cmd, cwd=firmware_dir, log_tab_level=2).wait()
+        super().run_command(clone_cmd, cwd=self.firmware_dir, log_tab_level=2).wait()
 
-        boot_bin_path = f"{firmware_dir}/prebuilt_firmware/zcu104-zynqmp"
+        boot_bin_path = f"{self.firmware_dir}/prebuilt_firmware/zcu104-zynqmp"
         shutil.copy(uboot_elf, os.path.join(boot_bin_path, "u-boot.elf"))
 
-        boot_bin = f"{boot_bin_path}/BOOT.bin"
         bootgen_cmd = [
             "bootgen",
             "-arch", "zynqmp",
             "-image", "bootgen.bif",
             "-w",
-            "-o", boot_bin,
+            "-o", self.firmware_image,
         ]
         super().run_command(bootgen_cmd, cwd=boot_bin_path, log_tab_level=2).wait()
-        return boot_bin
-
-    def lg_firmware(self, _interrupt_flags=None, build=True):
-        """Return the BOOT.bin for a lab board: U-Boot stops at its prompt."""
-        lab_dir = f"{self.firmware_dir}-lab"
-        boot_bin = f"{lab_dir}/prebuilt_firmware/zcu104-zynqmp/BOOT.bin"
-        if not build:
-            if not os.path.isfile(boot_bin):
-                raise FileNotFoundError(f"{boot_bin} missing; run without --no-firmware-build")
-            return boot_bin
-        os.makedirs(lab_dir, exist_ok=True)
-        return self._build_boot_bin(lab_dir, variant="lab")
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
         """Power cycle the lab board and load run_bin through U-Boot."""

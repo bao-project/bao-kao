@@ -45,7 +45,7 @@ class Uboot:
 
         print_log("INFO", "U-Boot source already exists", tab_level=2)
 
-    def build(self, platform, toolchain, variant=None):
+    def build(self, platform, toolchain):
         """Build U-Boot for the selected platform."""
         if platform not in self.defconfig_map:
             raise ValueError(f"Unsupported platform: {platform}")
@@ -64,8 +64,7 @@ class Uboot:
         print_log("INFO", f"Applying defconfig for {platform}: {defconfig}", tab_level=2)
         run_command(["make", defconfig], cwd=self.src_dir, env=env)
 
-        cfg_name = f"{platform}-{variant}.cfg" if variant else f"{platform}.cfg"
-        frag_base = os.path.join(CUR_DIR, "configs", cfg_name)
+        frag_base = os.path.join(CUR_DIR, "configs", f"{platform}.cfg")
         frag_list = [frag_base] if os.path.isfile(frag_base) else []
 
         if frag_list:
