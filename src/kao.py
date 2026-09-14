@@ -683,8 +683,13 @@ def launch_group(kao_runner, platform, wrkdir, setup, grouped_tests):
     )
 
     firmware_build = kao_runner.runtime_config.get("firmware_build", True)
+    if firmware_build:
+        platform.build_firmware(run_bin, interrupt_flags)
+
     if kao_runner.lab is not None:
-        flash_image = platform.lg_firmware(interrupt_flags, build=firmware_build)
+        flash_image = platform.firmware_image
+        if not os.path.isfile(flash_image):
+            raise FileNotFoundError(f"{flash_image} missing; run without --no-firmware-build")
         flash_requested = kao_runner.runtime_config.get("flash")
         if not kao_runner.lab.flashed and (firmware_build or flash_requested):
             if kao_runner.lab.has_storage():
@@ -697,8 +702,6 @@ def launch_group(kao_runner, platform, wrkdir, setup, grouped_tests):
                 # boot media kao cannot reach (an SD card in the slot) are provisioned by hand
                 print_log("INFO", f"No storage driver on the target; the board must boot {flash_image}.", tab_level=1)
                 kao_runner.lab.flashed = True
-    elif firmware_build:
-        platform.build_firmware(run_bin, interrupt_flags)
 
     kao_runner.launch_test(
         run_bin,
