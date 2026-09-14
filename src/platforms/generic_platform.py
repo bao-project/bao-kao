@@ -149,6 +149,8 @@ class generic_platform:  # pylint: disable=invalid-name,too-few-public-methods
             wrkdir (str): Framework working directory.
         """
         self.is_emulated = False
+        # how long a lab run may take from power-on to the end-of-test marker
+        self.boot_timeout = 180
 
     @staticmethod
     def run_command(command, log_tab_level=0, cwd=None):

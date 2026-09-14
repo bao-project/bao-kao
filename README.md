@@ -194,6 +194,44 @@ prompt instead of jumping to a fixed address) and flashes it into the fake
 board. Without `--lg-env` the QEMU platform keeps launching QEMU locally as
 before; the fake board only exists to develop and test the labgrid path.
 
+### A ZCU104 on the desk
+
+`src/lab/envs/zcu104.yaml` describes a ZCU104 connected to this machine:
+the PS UART0 of its FTDI (matched by USB serial number, so the /dev name
+does not matter), an EnerGenie EG-PMS2 outlet for power, and an HTTP
+provider U-Boot fetches the run image from. Copy it, fill in the serial
+number and this machine's address, serve the provider directory on port 80
+(`sudo python3 -m http.server 80 --directory /srv/kao-http`), and:
+
+```sh
+LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104
+```
+
+kao builds a lab variant of BOOT.bin (U-Boot with a two second autoboot
+delay and no boot command) under `wrkdir/platforms/firmware-lab/`; the SD
+card is not reachable from kao, so copy that BOOT.bin to the card's boot
+partition once. Every run then power cycles the board, stops U-Boot at its
+prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it. Without an
+EG-PMS2, switch the environment to `ManualPowerDriver` and kao asks you to
+power cycle the board when it needs to.
+
+### Boards in a lab
+
+With a labgrid coordinator and exporter (see the lab repository for the
+server side), a board is a place. The environment file then only lists the
+drivers; the resources come from the place:
+
+```sh
+export LG_COORDINATOR=lab:20408
+labgrid-client -p zcu104-1 acquire
+LG_ENV=tests/kao/src/lab/envs/zcu104-remote.yaml LG_PLACE=zcu104-1 make tests PLATFORM=zcu104
+labgrid-client -p zcu104-1 release
+```
+
+`qemu-aarch64-virt-remote.yaml` is the same for a fake board served by the
+lab host. Console bytes, power commands and file uploads travel over ssh to
+the exporter host as your own user; the place lock is labgrid's.
+
 ## Driving kao from a project
 
 A project's build system typically knows which sources apply to a platform
