@@ -27,6 +27,7 @@ for _search_path in (SRC_DIR, FIRMWARE_DIR, TOOLCHAINS_DIR):
 
 Atf = getattr(importlib.import_module("atf"), "atf")
 Uboot = getattr(importlib.import_module("uboot"), "uboot")
+uboot_net_boot = getattr(importlib.import_module("lab.boot"), "uboot_net_boot")
 Aarch64NoneElf = getattr(
     importlib.import_module("aarch64_none_elf"),
     "aarch64_none_elf",
@@ -49,6 +50,7 @@ class QemuAarch64Virt(GenericEmulator):  # pylint: disable=too-many-instance-att
         """Initialize platform-specific paths and defaults."""
         super().__init__(wrkdir)
         self.firmware_dir = f"{wrkdir}/platforms/firmware"
+        self.load_addr = "0x50000000"
         self.srcs_dir = f"{wrkdir}/platforms/qemu_aarch64_virt"
         self.qemu_version = "7.2.0"
         self.git_repo = "https://git.qemu.org/git/qemu.git"
@@ -130,6 +132,29 @@ class QemuAarch64Virt(GenericEmulator):  # pylint: disable=too-many-instance-att
         atf_instance.build("qemu-aarch64-virt", uboot_bin, self.toolchain, gic_version)
         atf_instance.install("qemu-aarch64-virt", self.firmware_dir)
 
+    def lg_firmware(self, interrupt_flags=None, build=True):
+        """Return the flash image for a lab board: U-Boot stops at its prompt."""
+        lab_dir = f"{self.firmware_dir}-lab"
+        flash_bin = os.path.join(lab_dir, "flash.bin")
+        if not build:
+            if not os.path.isfile(flash_bin):
+                raise FileNotFoundError(f"{flash_bin} missing; run without --no-firmware-build")
+            return flash_bin
+
+        gic_version = "GICV3"
+        if interrupt_flags:
+            gic_version = interrupt_flags.get("GIC_version", "GICV3")
+        uboot_bin = Uboot(lab_dir).build("qemu-aarch64-virt", self.toolchain, variant="lab")
+        atf_instance = Atf(lab_dir)
+        atf_instance.build("qemu-aarch64-virt", uboot_bin, self.toolchain, gic_version)
+        atf_instance.install("qemu-aarch64-virt", lab_dir)
+        return flash_bin
+
+    def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
+        """Power cycle the lab board and load run_bin through U-Boot."""
+        session.power().cycle()
+        uboot_net_boot(session, run_bin, self.load_addr)
+
     @staticmethod
     def _serial_args(guest_os):
         """Return guest-specific serial options."""
@@ -189,7 +214,7 @@ class QemuAarch64Virt(GenericEmulator):  # pylint: disable=too-many-instance-att
             "-smp", "4",
             "-m", "4G",
             "-bios", f"{self.firmware_dir}/flash.bin",
-            "-device", f"loader,file={run_bin},addr=0x50000000,force-raw=on",
+            "-device", f"loader,file={run_bin},addr={self.load_addr},force-raw=on",
             "-device", "virtio-net-device,netdev=net0",
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:22",
             *self._serial_args(guest_os),
