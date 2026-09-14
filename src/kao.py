@@ -52,6 +52,7 @@ print_log = getattr(constants_module, "print_log")
 set_log_level = getattr(importlib.import_module("constants"), "set_log_level")
 bao = getattr(importlib.import_module("hypervisor.bao.bao"), "bao")
 config_renderer_module = importlib.import_module("hypervisor.bao.config_renderer")
+LabgridSession = getattr(importlib.import_module("lab.session"), "LabgridSession")
 read_config = getattr(config_renderer_module, "read_config")
 write_config = getattr(config_renderer_module, "write_config")
 available_envs = getattr(config_renderer_module, "available_envs")
@@ -113,6 +114,7 @@ class TestFramework:
         self.list_obj = []
         self.test_cfg = {}
         self.runtime_config = {}
+        self.lab = None
         self.tests = []
         self.tests_to_run = []
         self.plats = []
@@ -442,6 +444,9 @@ class TestFramework:
             "toolchain_build": not args.no_toolchain_build,
             "hypervisor": args.hypervisor,
             "hypervisor_srcs": args.hyp_srcs,
+            "lg_env": args.lg_env,
+            "lg_place": args.lg_place,
+            "flash": args.flash,
         }
 
     def launch_test(
@@ -455,6 +460,18 @@ class TestFramework:
         logger_inst = logger.TestLogger()
 
         guests_bins = os.path.join(self.wrkdir, "guests", "build")
+
+        if self.lab is not None:
+            try:
+                platform.lg_boot(self.lab, run_bin, guests_bins, self.hypervisor)
+                log_threads = logger_inst.connect_to_platform_port(
+                    [self.lab.console_reader()], echo, self.run_type == "benchmark"
+                )
+                logger_inst.wait_for_finish(log_threads, timeout=platform.boot_timeout)
+                logger_inst.check_results()
+            finally:
+                self.lab.power_off()
+            return
 
         if platform.is_emulated:
             proc = None
@@ -668,7 +685,14 @@ def launch_group(kao_runner, platform, wrkdir, setup, grouped_tests):
         platform,
     )
 
-    if kao_runner.runtime_config.get("firmware_build", True):
+    firmware_build = kao_runner.runtime_config.get("firmware_build", True)
+    if kao_runner.lab is not None:
+        flash_image = platform.lg_firmware(interrupt_flags, build=firmware_build)
+        if not kao_runner.lab.flashed and (
+            firmware_build or kao_runner.runtime_config.get("flash")
+        ):
+            kao_runner.lab.flash(flash_image)
+    elif firmware_build:
         platform.build_firmware(run_bin, interrupt_flags)
 
     kao_runner.launch_test(
@@ -744,7 +768,18 @@ def main():
         f"on platform {kao_runner.runtime_config['platform']}...",
         tab_level=0,
     )
-    launch_tests(kao_runner, kao_runner.tests_to_run, plat, wrkdir)
+    if kao_runner.runtime_config.get("lg_env"):
+        print_log("INFO", "Opening labgrid session ...", tab_level=0)
+        kao_runner.lab = LabgridSession(
+            kao_runner.runtime_config["lg_env"], kao_runner.runtime_config.get("lg_place")
+        )
+        kao_runner.lab.open()
+
+    try:
+        launch_tests(kao_runner, kao_runner.tests_to_run, plat, wrkdir)
+    finally:
+        if kao_runner.lab is not None:
+            kao_runner.lab.close()
 
     kao_runner.cleanup()
 
