@@ -108,6 +108,30 @@ class CLI(InputProvider):
         )
 
         parser.add_argument(
+            "--lg-env",
+            metavar="YAML",
+            default=os.environ.get("LG_ENV"),
+            help=(
+                "labgrid environment file describing the board (console, power, "
+                "loader). Defaults to $LG_ENV. Without it boards are driven "
+                "through --serial-port and the platform's own launcher."
+            ),
+        )
+
+        parser.add_argument(
+            "--lg-place",
+            metavar="NAME",
+            default=os.environ.get("LG_PLACE"),
+            help="labgrid place to use with a remote environment. Defaults to $LG_PLACE.",
+        )
+
+        parser.add_argument(
+            "--flash",
+            action="store_true",
+            help="Write the boot firmware to the labgrid board before running.",
+        )
+
+        parser.add_argument(
             "--serial-port",
             action="append",
             type=_serial_port,

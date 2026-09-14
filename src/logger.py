@@ -143,7 +143,7 @@ class TestLogger:  # pylint: disable=too-many-instance-attributes
         threads = []
 
         for port in ports_list:
-            ser = self.open_connection(port)
+            ser = port if hasattr(port, "readline") else self.open_connection(port)
             listener_thread = threading.Thread(
                 target=self.listener,
                 args=(ser, echo),
