@@ -109,6 +109,10 @@ class LabgridSession:
                 continue
         return None
 
+    def has_storage(self):
+        """Whether any driver can write an image to the board's boot medium."""
+        return any(hasattr(driver, "write_image") for driver in self.target.drivers)
+
     def storage(self):
         """Any driver that can write an image to the board's boot medium."""
         for driver in self.target.drivers:

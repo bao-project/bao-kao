@@ -15,6 +15,7 @@ from labgrid.driver.common import Driver
 from labgrid.factory import target_factory
 from labgrid.resource.common import Resource
 from labgrid.step import step
+from labgrid.util.proxy import proxymanager
 
 
 @target_factory.reg_resource
@@ -37,7 +38,8 @@ class FakeBoardStorageDriver(Driver):
     image = attr.ib(default=None)
 
     def on_activate(self):
-        pass
+        # tunnels through the exporter host when the resource requires a proxy
+        self._url = proxymanager.get_url(self.storage.url, default_port=80)  # pylint: disable=no-member,attribute-defined-outside-init
 
     def on_deactivate(self):
         pass
@@ -51,7 +53,6 @@ class FakeBoardStorageDriver(Driver):
         assert filename, "write_image requires a filename"
         with open(filename, "rb") as image:
             data = image.read()
-        url = self.storage.url  # pylint: disable=no-member
-        request = urllib.request.Request(url, data=data, method="PUT")
+        request = urllib.request.Request(self._url, data=data, method="PUT")
         with urllib.request.urlopen(request, timeout=120) as response:
             response.read()
