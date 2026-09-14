@@ -2,7 +2,7 @@
 # coordinator (see the lab repository for the exporter side).
 #
 #   labgrid-client -p fake-1 acquire
-#   LG_COORDINATOR=lab:20408 kao -p qemu-aarch64-virt --lg-env qemu-aarch64-virt-remote.yaml --lg-place fake-1
+#   LG_COORDINATOR=lab:20408 LG_PROXY=lab kao -p qemu-aarch64-virt --lg-env qemu-aarch64-virt-remote.yaml --lg-place fake-1
 targets:
   main:
     resources:

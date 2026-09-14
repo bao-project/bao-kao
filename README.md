@@ -223,7 +223,7 @@ server side), a board is a place. The environment file then only lists the
 drivers; the resources come from the place:
 
 ```sh
-export LG_COORDINATOR=lab:20408
+export LG_COORDINATOR=lab:20408 LG_PROXY=lab   # isolated exporter: everything tunnels through ssh to lab
 labgrid-client -p zcu104-1 acquire
 LG_ENV=tests/kao/src/lab/envs/zcu104-remote.yaml LG_PLACE=zcu104-1 make tests PLATFORM=zcu104
 labgrid-client -p zcu104-1 release
