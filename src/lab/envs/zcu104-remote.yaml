@@ -15,8 +15,11 @@ targets:
       SerialDriver:
         bindings:
           port: console0
-      SiSPMPowerDriver:
+      # matches the power resource the exporter declares for the place
+      NetworkPowerDriver:
         delay: 3.0
+      # SiSPMPowerDriver:
+      #   delay: 3.0
       HTTPProviderDriver: {}
       UBootDriver:
         prompt: "ZynqMP> "
