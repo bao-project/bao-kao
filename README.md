@@ -149,6 +149,51 @@ the `[KAO-C]` protocol lines),
 `--serial-port`, `--no-firmware-build`, `--no-toolchain-build`, `--wrkdir`.
 Run with `-h` for the full list.
 
+## Boards through labgrid
+
+Boards can be driven through [labgrid](https://labgrid.readthedocs.io/)
+instead of a fixed serial device. labgrid becomes the board access layer:
+reservation, power, console, flashing and image transport come from an
+environment file, and kao only asks for drivers by protocol. The same file
+shape describes a board on the desk or one behind a labgrid exporter in a lab,
+so kao never knows the difference.
+
+```sh
+pip install labgrid
+python3 tests/kao/src/kao.py -p zcu104 --lg-env ~/lab/zcu104.yaml ...
+LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104     # same thing
+```
+
+Options: `--lg-env` (or `$LG_ENV`) selects the environment file and switches
+the board path to labgrid; `--lg-place` (or `$LG_PLACE`) names the place for
+a remote environment; `--flash` writes the boot firmware before running. The
+firmware is also flashed whenever kao built it in the same invocation.
+
+What kao expects from the target: a power driver, a console driver, and the
+driver the platform's boot strategy needs. Platforms that boot through
+U-Boot need a `UBootDriver` and a TFTP or HTTP provider: kao stages the run
+image on the provider, interrupts autoboot, runs `dhcp` and fetches the
+image, then jumps to it and hands the console to its logger. The optional
+target option `serverip` sets the address of the provider as the board sees
+it.
+
+### Trying it without hardware
+
+`src/lab/fakeboard/fakeboard.py` runs a QEMU instance dressed as a lab board:
+a console on a TCP port that survives power cycles, power and flash over
+HTTP, and a TFTP directory the board reaches through QEMU user networking.
+`src/lab/envs/qemu-aarch64-virt.yaml` describes it for labgrid.
+
+```sh
+python3 tests/kao/src/lab/fakeboard/fakeboard.py       # in another terminal
+LG_ENV=tests/kao/src/lab/envs/qemu-aarch64-virt.yaml make tests PLATFORM=qemu-aarch64-virt
+```
+
+The first run builds a lab variant of the QEMU firmware (U-Boot waits at its
+prompt instead of jumping to a fixed address) and flashes it into the fake
+board. Without `--lg-env` the QEMU platform keeps launching QEMU locally as
+before; the fake board only exists to develop and test the labgrid path.
+
 ## Driving kao from a project
 
 A project's build system typically knows which sources apply to a platform
