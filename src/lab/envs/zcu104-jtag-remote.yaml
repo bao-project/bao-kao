@@ -1,0 +1,30 @@
+# ZCU104 behind a labgrid exporter, booted over JTAG with the
+# labgrid-bao-boards drivers
+# (pip install git+https://github.com/bao-project/labgrid-bao-boards).
+# xsdb runs on the exporter host, where the cable is; the images are copied
+# there first.
+#
+#   labgrid-client -p zcu104-1 acquire
+#   LG_COORDINATOR=lab:20408 LG_PROXY=lab kao ... --lg-env zcu104-jtag-remote.yaml --lg-place zcu104-1
+#
+# The exporter's group must name the PS UART0 resource "console0" and export
+# the JTAG cable as a USBFlashableDevice.
+imports:
+  - labgrid_bao_boards
+targets:
+  main:
+    resources:
+      RemotePlace:
+        name: !template $LG_PLACE
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      NetworkPowerDriver:
+        delay: 3.0
+      ZynqMPJTAGBootDriver: {}
+      UBootDriver:
+        prompt: "ZynqMP> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60

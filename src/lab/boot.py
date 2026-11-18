@@ -41,3 +41,17 @@ def uboot_net_boot(session, run_bin, load_addr, timeout=120):
     session.console().sendline(f"go {load_addr}")
     # the next boot must wait for the prompt again
     session.target.deactivate(uboot)
+
+
+def uboot_jtag_boot(session, run_bin, load_addr, firmware_dir):
+    """Load the boot firmware and run_bin over JTAG and jump to run_bin.
+
+    The loader driver leaves U-Boot starting with run_bin already in RAM at
+    load_addr; the console is left to the caller right after "go".
+    """
+    # opened first, so U-Boot's banner is not lost while the loader runs
+    session.console()
+    session.loader().load([(run_bin, load_addr)], firmware=firmware_dir)
+    uboot = session.uboot()
+    session.console().sendline(f"go {load_addr}")
+    session.target.deactivate(uboot)
