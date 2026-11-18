@@ -28,6 +28,7 @@ generic_platform = getattr(importlib.import_module("generic_platform"), "generic
 uboot = getattr(importlib.import_module("uboot"), "uboot")
 print_log = getattr(importlib.import_module("constants"), "print_log")
 uboot_net_boot = getattr(importlib.import_module("lab.boot"), "uboot_net_boot")
+uboot_jtag_boot = getattr(importlib.import_module("lab.boot"), "uboot_jtag_boot")
 
 
 
@@ -344,9 +345,13 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         super().run_command(bootgen_cmd, cwd=boot_bin_path, log_tab_level=2).wait()
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
-        """Power cycle the lab board and load run_bin through U-Boot."""
+        """Power cycle the lab board and load run_bin, over JTAG or through U-Boot."""
         session.power().cycle()
-        uboot_net_boot(session, run_bin, self.load_addr)
+        if session.loader() is not None:
+            firmware = os.path.dirname(self.firmware_image)
+            uboot_jtag_boot(session, run_bin, self.load_addr, firmware)
+        else:
+            uboot_net_boot(session, run_bin, self.load_addr)
 
     @staticmethod
     def get_serial_ports():

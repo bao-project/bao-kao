@@ -1,0 +1,42 @@
+# ZCU104 connected to this machine, booted over JTAG: boot-mode switches on
+# JTAG, no SD card, no Ethernet. Needs the labgrid-bao-boards drivers
+# (pip install git+https://github.com/bao-project/labgrid-bao-boards) and
+# xsdb (Vivado, Vitis or Vivado Lab) in PATH, or named under "tools".
+#
+#   LG_ENV=zcu104-jtag.yaml make tests PLATFORM=zcu104
+#
+# The one micro-USB cable (J164) carries the JTAG and both UARTs, so the same
+# serial number matches all three.
+imports:
+  - labgrid_bao_boards
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_SERIAL_SHORT: "XXXXXXXX"
+            ID_USB_INTERFACE_NUM: "01"
+      - USBFlashableDevice:
+          name: jtag
+          match:
+            ID_SERIAL_SHORT: "XXXXXXXX"
+      - NetworkPowerPort:
+          model: shelly_gen2
+          host: http://192.168.1.20
+          index: 0
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      NetworkPowerDriver:
+        delay: 3.0
+      # ManualPowerDriver: {}
+      ZynqMPJTAGBootDriver: {}
+      UBootDriver:
+        prompt: "ZynqMP> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60
+# tools:
+#   xsdb: /opt/xilinx/Vivado/2023.1/bin/xsdb
