@@ -177,6 +177,70 @@ image, then jumps to it and hands the console to its logger. The optional
 target option `serverip` sets the address of the provider as the board sees
 it.
 
+### The labgrid dependency
+
+labgrid is a Python package, installed with pip; it is not a submodule and
+kao carries no copy of it. kao imports it only when `--lg-env` is given, so
+QEMU runs and the fixed serial path work without it.
+
+```sh
+pip install labgrid==26.0
+```
+
+Any recent labgrid drives a board on the desk. For boards in a lab, install
+the version the lab's coordinator runs, since client and coordinator must
+agree on the protocol between them.
+
+What comes from where:
+
+1. labgrid provides the environment file format, the drivers for power,
+   console, U-Boot, file providers and storage, and the whole remote side
+   (coordinator, exporter, ssh transport).
+2. labgrid-bao-boards provides the
+   drivers labgrid lacks for the boards Bao runs on, such as booting a
+   ZynqMP over JTAG. It is a second pip package that depends on labgrid
+   alone; an environment file enables it with `imports: [labgrid_bao_boards]`.
+   Install it for the boards that need it:
+   `pip install git+https://github.com/bao-project/labgrid-bao-boards`.
+3. kao provides `src/lab`: the session that asks labgrid for drivers
+   (`session.py`) and the boot routines built on them (`boot.py`). It holds
+   no board access code of its own; the one driver under `drivers/` belongs
+   to the fake board below.
+4. The environment files in `src/lab/envs` are examples to copy: a file
+   holds serial numbers and addresses of one setup.
+
+### Desk or lab: how kao decides
+
+kao does not decide; the environment file does. Its `resources` either list
+the board's devices, which are then on this machine, or name a place in a
+lab:
+
+```yaml
+resources:                     # on the desk
+  - USBSerialPort:
+      match: {ID_SERIAL_SHORT: "1234"}
+```
+
+```yaml
+resources:                     # in a lab
+  RemotePlace:
+    name: !template $LG_PLACE
+```
+
+The `drivers` below are the same in both, and so is everything kao does.
+
+| # | | Desk | Lab |
+|---|---|---|---|
+| 1 | Environment file | lists the devices (`zcu104.yaml`) | names a place (`zcu104-remote.yaml`) |
+| 2 | labgrid runs | in the kao process only | in the kao process, plus the lab's coordinator and exporter |
+| 3 | Devices are reached | directly | through ssh to the exporter host (`LG_PROXY`), after asking the coordinator (`LG_COORDINATOR`) where they are |
+| 4 | Reservation | none | acquire the place first, as the user and machine that run kao |
+| 5 | Vendor tools (xsdb) | installed here | installed on the exporter host |
+| 6 | Run | `LG_ENV=zcu104.yaml make tests ...` | `LG_ENV=zcu104-remote.yaml LG_PLACE=zcu104-1 make tests ...` |
+
+kao always runs on your machine, next to the build. Nothing of kao runs in
+the lab.
+
 ### Trying it without hardware
 
 `src/lab/fakeboard/fakeboard.py` runs a QEMU instance dressed as a lab board:
@@ -216,6 +280,26 @@ prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it. Without an
 EG-PMS2, switch the environment to `ManualPowerDriver` and kao asks you to
 power cycle the board when it needs to.
 
+### A ZCU104 over JTAG
+
+With the boot-mode switches on JTAG the board needs no SD card and no
+Ethernet. `src/lab/envs/zcu104-jtag.yaml` adds the JTAG cable as a resource
+and `ZynqMPJTAGBootDriver`, from labgrid-bao-boards, as the loader:
+after the power cycle it runs `xsdb` to put the PMU firmware, the FSBL, TF-A
+and U-Boot into RAM together with the run image, then kao stops U-Boot at
+its prompt and jumps to the image. The firmware is the set kao builds under
+`wrkdir/platforms/firmware/prebuilt_firmware/zcu104-zynqmp`. `xsdb` (Vivado,
+Vitis or Vivado Lab) must be in `PATH`, or named under `tools` in the
+environment file.
+
+```sh
+LG_ENV=~/lab/zcu104-jtag.yaml make tests PLATFORM=zcu104
+```
+
+A platform boots this way when its environment declares a loader, a driver
+with a `load(images, firmware)` method; without one the ZCU104 falls back to
+the U-Boot network boot above.
+
 ### Boards in a lab
 
 With a labgrid coordinator and exporter (see the lab repository for the
@@ -228,6 +312,10 @@ labgrid-client -p zcu104-1 acquire
 LG_ENV=tests/kao/src/lab/envs/zcu104-remote.yaml LG_PLACE=zcu104-1 make tests PLATFORM=zcu104
 labgrid-client -p zcu104-1 release
 ```
+
+`zcu104-jtag-remote.yaml` is the JTAG variant: the place must export the
+cable as a `USBFlashableDevice`, and `xsdb` runs on the exporter host after
+labgrid copied the firmware and the image there.
 
 `qemu-aarch64-virt-remote.yaml` is the same for a fake board served by the
 lab host. Console bytes, power commands and file uploads travel over ssh to
