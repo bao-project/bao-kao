@@ -109,6 +109,13 @@ class LabgridSession:
                 continue
         return None
 
+    def loader(self):
+        """The driver that loads images into the board's RAM (JTAG, debugger), or None."""
+        for driver in self.target.drivers:
+            if callable(getattr(driver, "load", None)):
+                return self._driver(driver.__class__)
+        return None
+
     def has_storage(self):
         """Whether any driver can write an image to the board's boot medium."""
         return any(hasattr(driver, "write_image") for driver in self.target.drivers)
