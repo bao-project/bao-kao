@@ -14,8 +14,10 @@ cur_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../firmware")))
 
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../toolchains")))
+sys.path.append(os.path.abspath(os.path.join(cur_dir, "../")))
 tricore_elf = getattr(importlib.import_module("tricore_elf"), "tricore_elf")
-from generic_platform import generic_platform  # pylint: disable=wrong-import-position
+from generic_platform import generic_platform, guest_elfs  # pylint: disable=wrong-import-position
+from lab.boot import debugger_boot  # pylint: disable=wrong-import-position
 
 TIMER_FREQ = 50000000   # Hz — AURIX TC4x STM
 CPU_FREQ   = 100000000   # Hz — AURIX TC4x TriCore
@@ -50,35 +52,12 @@ class tc4dx(generic_platform):  # pylint: disable=invalid-name,too-many-instance
         """Build the firmware for the platform."""
         return
 
-    def get_serial_ports(self): # pylint: disable=no-self-use
-        """Get the list of serial ports available for the platform."""
-        return ["/dev/ttyUSB0"]
-
-    def launch_test(self, run_bin, interrupt_flags,
-                    guest_bins=None, guest_os="baremetal",
-                    hypervisor=None
-        ):  # pylint: disable=too-many-arguments,unused-argument
-        """Launch the test on the platform."""
-        launch_script_path = os.path.join(cur_dir, "tc4dx/t32.cmm")
-
-        cmd = ["t32mtc", "-s", launch_script_path]
-
+    def lg_boot(self, session, run_bin, guests_bins=None, hypervisor=None):
+        """Power cycle the board, flash the run image through TRACE32 and start it."""
+        images = []
         if hypervisor is not None and hypervisor != "standalone":
-            run_elf = run_bin.replace(".bin", ".elf")
-            run_img = os.path.join(
-                self.firmware_dir, "run.elf"
-            )
-            shutil.copy(
-                run_elf,
-                run_img
-            )
-            cmd.append(run_img)
-
-        if guest_bins:
-            for guest_bin in os.listdir(guest_bins):
-                if guest_bin.endswith(".elf"):
-                    cmd.append(
-                        os.path.join(guest_bins, guest_bin)
-                    )
-
-        return super().run_command(cmd, log_tab_level=2)
+            run_img = os.path.join(self.firmware_dir, "run.elf")
+            shutil.copy(run_bin.replace(".bin", ".elf"), run_img)
+            images.append(run_img)
+        images += guest_elfs(guests_bins)
+        debugger_boot(session, os.path.join(cur_dir, "tc4dx", "t32.cmm"), images)

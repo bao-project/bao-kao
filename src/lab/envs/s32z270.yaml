@@ -1,0 +1,61 @@
+# S32Z270 on this machine, loaded into RAM through a Lauterbach TRACE32.
+#
+# Connect:
+#   1. the Lauterbach debugger to the board's JTAG connector (J129) and, by
+#      USB, to this machine; power it;
+#   2. micro-USB J119 (console) to this machine;
+#   3. the board's supply.
+#
+# Software:
+#   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
+#   2. TRACE32 for Arm: t32marm and t32rem in PATH or named under "tools",
+#      and its system directory in "sys" below (/opt/t32).
+#
+# Run:
+#   make tests PLATFORM=s32z270
+#
+# Works as it is with one such board plugged in: the devices are matched by
+# type, and kao tells you what is missing and when to switch the power. Copy
+# the file and edit the copy (LG_ENV=<copy>) to add ID_SERIAL_SHORT to the
+# matches, when two boards of this kind share the machine (labgrid takes the
+# first match), or a power socket.
+imports:
+  - labgrid_bao_boards
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_VENDOR_ID: "0403"        # the board's own FTDI; any other FTDI adapter matches too
+          speed: 115200
+      - USBFlashableDevice:
+          name: debugger
+          match:
+            ID_VENDOR_ID: "0897"        # Lauterbach
+      # - NetworkPowerPort:           # a switchable socket, with NetworkPowerDriver below
+      #     model: shelly_gen2
+      #     host: http://192.168.1.20
+      #     index: 0
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      ManualPowerDriver: {}           # kao asks you to power cycle the board
+      # NetworkPowerDriver:
+      #   delay: 3.0
+      Trace32Driver:
+        executable: t32marm
+        sys: /opt/t32
+        go: false                       # kao's script starts the target itself
+    options:
+      tools: [t32marm, t32rem]
+      connect:
+        console0: "plug the board's micro-USB J119 into this machine"
+        debugger: "plug the Lauterbach's USB cable into this machine and power the debugger"
+      # seconds from power-on until the debugger answers, when it is powered
+      # from the same socket as the board
+      power_settle: 25
+# tools:
+#   t32marm: /opt/t32/bin/pc_linux64/t32marm
+#   t32rem: /opt/t32/bin/pc_linux64/t32rem

@@ -7,6 +7,7 @@ Boot routines shared by lab boards.
 """
 
 import os
+import time
 
 
 def uboot_net_boot(session, run_bin, load_addr, timeout=120):
@@ -55,3 +56,38 @@ def uboot_jtag_boot(session, run_bin, load_addr, firmware_dir):
     uboot = session.uboot()
     session.console().sendline(f"go {load_addr}")
     session.target.deactivate(uboot)
+
+
+def _loader(session):
+    loader = session.loader()
+    if loader is None:
+        raise RuntimeError("the labgrid target has no driver that loads images into the board")
+    return loader
+
+
+def debugger_boot(session, script, images):
+    """Power cycle the board and run a debugger script that loads the images.
+
+    The script takes the images as its arguments and starts the target
+    itself. The debugger session stays open until the next boot or the end
+    of the run.
+    """
+    loader = _loader(session)
+    session.stop_loader()
+    session.power().cycle()
+    # a debugger powered from the board's own socket has to boot first
+    time.sleep(float(session.option("power_settle", 0)))
+    session.console()
+    loader.load([(script, None)] + [(image, None) for image in images])
+
+
+def flash_boot(session, images):
+    """Program the images into the board's flash and reset into them.
+
+    images is a list of (path, address) pairs: the address is None for a
+    hex or S-record file, which carries its own.
+    """
+    session.power().cycle()
+    time.sleep(float(session.option("power_settle", 0)))
+    session.console()
+    _loader(session).load(images)

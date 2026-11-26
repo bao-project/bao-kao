@@ -1,0 +1,29 @@
+# ZCU104 behind a labgrid exporter, reached through a place on the coordinator.
+#
+#   LG_ENV=zcu104-net-remote.yaml make tests PLATFORM=zcu104 KAO_REMOTE=y
+#
+# The resources (console0, power outlet, HTTP provider) come from the
+# exporter; only the drivers are declared here. The exporter's group must
+# name the PS UART0 resource "console0".
+targets:
+  main:
+    resources:
+      RemotePlace:
+        name: !template $LG_PLACE
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      # matches the power resource the exporter declares for the place
+      NetworkPowerDriver:
+        delay: 3.0
+      # SiSPMPowerDriver:
+      #   delay: 3.0
+      HTTPProviderDriver: {}
+      UBootDriver:
+        prompt: "ZynqMP> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60
+    options:
+      uboot_wget: legacy

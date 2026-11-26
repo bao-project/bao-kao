@@ -138,6 +138,17 @@ class FvpTerminalPort:
         self.sock.close()
 
 
+def guest_elfs(guests_bins):
+    """The guest ELF files of a build directory, in a stable order."""
+    if not guests_bins or not os.path.isdir(guests_bins):
+        return []
+    return sorted(
+        os.path.join(guests_bins, name)
+        for name in os.listdir(guests_bins)
+        if name.endswith(".elf")
+    )
+
+
 class generic_platform:  # pylint: disable=invalid-name,too-few-public-methods
     """Base platform abstraction shared by real boards and emulators."""
 

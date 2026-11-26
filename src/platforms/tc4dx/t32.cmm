@@ -151,9 +151,7 @@ Go
 WAIT 2.s
 CORE.ASSIGN 1. 2. 3. 4. 5. 6.
 
-; Exit TRACE32 so t32mtc returns to the caller. The target keeps running
-; from flash independently once the debugger disconnects.
-QUIT
+ENDDO
 
 SUBROUTINE CheckPreRequisites
 (

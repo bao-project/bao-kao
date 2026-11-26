@@ -1,0 +1,56 @@
+# ZCU104 on the desk, booted from its SD card and loaded over the network by
+# U-Boot. zcu104.yaml, over JTAG, needs neither card nor network.
+#
+#   LG_ENV=zcu104-net.yaml make tests PLATFORM=zcu104
+#
+# Fill in the two placeholders:
+#   ID_SERIAL_SHORT  the serial number of the board's FTDI (J164), from
+#                    `udevadm info -q property -n /dev/ttyUSB1 | grep ID_SERIAL_SHORT`
+#   external         this machine's address on the network the board is on
+#
+# The FTDI exposes four interfaces; interface 01 is the PS UART0 the demos and
+# kao use (ttyUSB1 when nothing else is plugged in).
+#
+# The HTTPProvider needs a web server on this machine serving `internal` on
+# port 80, e.g. `sudo python3 -m http.server 80 --directory /srv/kao-http`.
+# U-Boot fetches with the legacy `wget host:path` form (uboot_wget: legacy).
+#
+# Power, one of: a Shelly Power Strip 4 Gen4 or Plug M Gen3 on the network
+# (NetworkPowerPort, model shelly_gen2, local RPC, no account), an EnerGenie
+# EG-PMS2 on this machine's USB (SiSPMPowerPort, sispmctl), or no switchable
+# outlet at all (ManualPowerDriver: kao asks you to power cycle the board at
+# the right moment). Keep exactly one resource/driver pair uncommented.
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_SERIAL_SHORT: "XXXXXXXX"
+            ID_USB_INTERFACE_NUM: "01"
+      - NetworkPowerPort:
+          model: shelly_gen2
+          host: http://192.168.1.20
+          index: 0
+      # - SiSPMPowerPort:
+      #     index: 1
+      - HTTPProvider:
+          internal: /srv/kao-http
+          external: http://192.168.1.10/
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      NetworkPowerDriver:
+        delay: 3.0
+      # SiSPMPowerDriver:
+      #   delay: 3.0
+      # ManualPowerDriver: {}
+      HTTPProviderDriver: {}
+      UBootDriver:
+        prompt: "ZynqMP> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60
+    options:
+      uboot_wget: legacy
