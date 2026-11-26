@@ -479,7 +479,7 @@ class TestFramework:
             try:
                 platform.lg_boot(self.lab, run_bin, guests_bins, self.hypervisor)
                 log_threads = logger_inst.connect_to_platform_port(
-                    [self.lab.console_reader()], echo
+                    self.lab.console_readers(), echo
                 )
                 logger_inst.wait_for_finish(log_threads, timeout=platform.boot_timeout)
             finally:
