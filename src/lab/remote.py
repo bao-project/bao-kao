@@ -136,7 +136,7 @@ def acquire(platforms, place=None, tries=None, wait=None):
         for name in candidates:
             result = _client(name, "acquire")
             if result.returncode == 0:
-                print_log("INFO", f"Acquired {name}.", tab_level=1)
+                print_log("INFO", f"Acquired {name}.", tab_level=0)
                 return name
             refusal = (result.stderr or result.stdout).strip().splitlines()[-1:]
             refusal = refusal[0] if refusal else "acquire failed"
@@ -155,6 +155,6 @@ def release(place):
     """Give the board back, reporting instead of raising."""
     result = _client(place, "release")
     if result.returncode == 0:
-        print_log("INFO", f"Released {place}.", tab_level=1)
+        print_log("INFO", f"Released {place}.", tab_level=0)
     else:
         print_log("WARNING", f"Releasing {place} failed: {result.stderr.strip()}", tab_level=1)

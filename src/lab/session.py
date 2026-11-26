@@ -10,6 +10,7 @@ that boots it. Its devices are the ones on this machine, or those of a lab
 board when one was reserved for the run.
 """
 
+import logging
 import os
 import shutil
 import tempfile
@@ -145,6 +146,12 @@ class LabgridSession:
         except ImportError as exc:
             raise RuntimeError(f"physical boards need labgrid; {UPDATE_HINT}") from exc
         check_bao_boards()
+        # labgrid prints the progress of every upload to a lab when nothing
+        # logs its subprocesses: give them a log that is listening, and quiet
+        process_log = logging.getLogger("Process")
+        process_log.setLevel(logging.INFO)
+        process_log.addHandler(logging.NullHandler())
+        process_log.propagate = False
         env_path = self.env_path
         if self.acquired:
             from lab import remote  # pylint: disable=import-outside-toplevel
