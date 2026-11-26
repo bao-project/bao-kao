@@ -13,6 +13,11 @@ The lab is described once per machine in ~/.config/kao/lab.yaml
     proxy: lab                     # the ssh host everything is reached through
     tries: 10                      # how often to try when every board is taken
     wait: 30                       # seconds between tries
+    user: jane                     # the account on the ssh host, asked from it by default
+    host: lab                      # that machine's own name, asked from it by default
+
+A board is held as <host>/<user>, the same holder as when it is reserved
+from a shell on the lab itself.
 """
 
 import os
@@ -55,6 +60,25 @@ def connect(config):
         os.environ["LG_PROXY"] = str(config["proxy"])
         from labgrid.util.proxy import proxymanager  # pylint: disable=import-outside-toplevel
         proxymanager.force_proxy(str(config["proxy"]))
+        user, host = identity(config)
+        os.environ.setdefault("LG_USERNAME", user)
+        os.environ.setdefault("LG_HOSTNAME", host)
+
+
+def identity(config):
+    """The account and machine name kao has on the lab's ssh host."""
+    user, host = config.get("user"), config.get("host")
+    if not (user and host):
+        result = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", str(config["proxy"]), "id -un; hostname"],
+            capture_output=True, text=True, check=False,
+        )
+        answer = result.stdout.split()
+        if result.returncode != 0 or len(answer) != 2:
+            reason = (result.stderr.strip().splitlines() or ["no answer"])[-1]
+            raise RuntimeError(f"cannot log in to the lab at {config['proxy']}: {reason}")
+        user, host = user or answer[0], host or answer[1]
+    return str(user), str(host)
 
 
 LIST_PLACES = """
