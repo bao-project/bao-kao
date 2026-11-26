@@ -20,22 +20,22 @@ from importlib import metadata
 from constants import print_log  # pylint: disable=import-error
 
 
-# the oldest labgrid-bao-boards with every driver and strategy the environment files name
-BAO_BOARDS_MIN = (0, 4, 0)
+# the oldest bao-labgrid-boards with every driver and strategy the environment files name
+BAO_BOARDS_MIN = (0, 5, 0)
 UPDATE_HINT = "run: pip install -U -r requirements.txt (in the kao directory)"
 
 
 def check_bao_boards():
-    """Refuse a labgrid-bao-boards older than the drivers kao needs."""
+    """Refuse a bao-labgrid-boards older than the drivers kao needs."""
     try:
-        installed = metadata.version("labgrid-bao-boards")
+        installed = metadata.version("bao-labgrid-boards")
     except metadata.PackageNotFoundError:
         # on the Python path without pip, such as a checkout: nothing to compare
         return
     if tuple(int(part) for part in installed.split(".")[:3]) < BAO_BOARDS_MIN:
         wanted = ".".join(str(part) for part in BAO_BOARDS_MIN)
         raise RuntimeError(
-            f"labgrid-bao-boards {installed} is older than the {wanted} kao needs; {UPDATE_HINT}"
+            f"bao-labgrid-boards {installed} is older than the {wanted} kao needs; {UPDATE_HINT}"
         )
 
 

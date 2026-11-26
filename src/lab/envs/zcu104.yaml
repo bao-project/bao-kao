@@ -6,7 +6,7 @@
 #   3. the 12 V supply. No SD card, no Ethernet.
 #
 # Software:
-#   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
+#   1. pip install -r requirements.txt (labgrid, bao-labgrid-boards);
 #   2. xsdb, from Vivado, Vitis or Vivado Lab, in PATH or named under "tools".
 #
 # Run:
@@ -20,7 +20,7 @@
 # matches, when two boards of this kind share the machine (labgrid takes the
 # first match), or a power socket.
 imports:
-  - labgrid_bao_boards
+  - bao_labgrid_boards
 targets:
   main:
     resources:

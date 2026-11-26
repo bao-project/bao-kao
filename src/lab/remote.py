@@ -53,7 +53,7 @@ def lab_config():
     if not config["coordinator"]:
         raise RuntimeError(
             f"no lab known on this machine: describe it in {path} "
-            "(coordinator, proxy; see 'Boards in a lab' in the kao README)"
+            "(coordinator, proxy; see docs/lab.md in kao)"
         )
     return config
 

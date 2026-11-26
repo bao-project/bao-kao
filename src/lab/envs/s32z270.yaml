@@ -7,7 +7,7 @@
 #   3. the board's supply.
 #
 # Software:
-#   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
+#   1. pip install -r requirements.txt (labgrid, bao-labgrid-boards);
 #   2. TRACE32 for Arm: t32marm and t32rem in PATH or named under "tools",
 #      and its system directory in "sys" below (/opt/t32).
 #
@@ -22,7 +22,7 @@
 # matches, when two boards of this kind share the machine (labgrid takes the
 # first match), or a power socket.
 imports:
-  - labgrid_bao_boards
+  - bao_labgrid_boards
 targets:
   main:
     resources:
