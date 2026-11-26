@@ -477,6 +477,8 @@ class TestFramework:
 
         if self.lab is not None:
             try:
+                board = self.lab.place or "the board"
+                print_log("INFO", f"Booting {board} and running the tests ...", tab_level=0)
                 platform.lg_boot(self.lab, run_bin, guests_bins, self.hypervisor)
                 log_threads = logger_inst.connect_to_platform_port(
                     self.lab.console_readers(), echo
