@@ -12,6 +12,8 @@
 #
 # Run:
 #   make tests PLATFORM=rh850
+#   make tests PLATFORM=rh850 KAO_REMOTE=y    # a board of a lab: its devices, power
+#                                             # socket and tools replace the ones here
 #
 # Works as it is with one such board plugged in: the devices are matched by
 # type, and kao tells you what is missing and when to switch the power. Copy
@@ -47,6 +49,7 @@ targets:
         device: RH850/U2x
         tool: e2
         osc: 40.0
+      LoaderStrategy: {}
     options:
       tools: [rfp-cli]
       connect:

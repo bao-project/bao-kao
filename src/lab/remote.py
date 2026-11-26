@@ -15,6 +15,11 @@ The lab is described once per machine in ~/.config/kao/lab.yaml
     wait: 30                       # seconds between tries
     user: jane                     # the account on the ssh host, asked from it by default
     host: lab                      # that machine's own name, asked from it by default
+    tools:                         # vendor tools the lab does not have in its PATH
+      t32marm: /opt/t32/bin/pc_linux64/t32marm
+    drivers:                       # driver settings that differ in the lab
+      Trace32Driver:
+        sys: /opt/t32
 
 A board is held as <host>/<user>, the same holder as when it is reserved
 from a shell on the lab itself.

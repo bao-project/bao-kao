@@ -5,21 +5,22 @@ SPDX-License-Identifier: Apache-2.0
 
 labgrid session: the board access layer kao uses when run with --lg-env.
 
-kao asks for drivers by what they do (power, console, U-Boot, file provider,
-storage, loader); whether the board is on this machine or behind an exporter is
-decided by the environment file alone.
+The environment file describes a kind of board: its drivers and the strategy
+that boots it. Its devices are the ones on this machine, or those of a lab
+board when one was reserved for the run.
 """
 
 import os
 import shutil
+import tempfile
 import time
 from importlib import metadata
 
 from constants import print_log  # pylint: disable=import-error
 
 
-# the oldest labgrid-bao-boards with every driver the environment files name
-BAO_BOARDS_MIN = (0, 2, 0)
+# the oldest labgrid-bao-boards with every driver and strategy the environment files name
+BAO_BOARDS_MIN = (0, 3, 0)
 UPDATE_HINT = "run: pip install -U -r requirements.txt (in the kao directory)"
 
 
@@ -35,6 +36,46 @@ def check_bao_boards():
         raise RuntimeError(
             f"labgrid-bao-boards {installed} is older than the {wanted} kao needs; {UPDATE_HINT}"
         )
+
+
+def lab_environment(env_path, place, lab=None):
+    """The environment file with a lab board in place of this machine's devices.
+
+    Returns the path of a rewritten copy: the resources become the lab's
+    place, a manual power switch becomes the lab's socket, and the tool
+    paths and driver settings of this machine give way to the lab's own, from
+    its description (lab). A file that names a place itself is left alone.
+    """
+    lab = lab or {}
+    import yaml  # pylint: disable=import-outside-toplevel
+    with open(env_path, encoding="utf-8") as stream:
+        try:
+            config = yaml.safe_load(stream)
+        except yaml.constructor.ConstructorError:
+            # labgrid's own tags, such as !template: written for a lab already
+            return env_path
+    target = config["targets"]["main"]
+    if "RemotePlace" in (target.get("resources") or {}):
+        return env_path
+    target["resources"] = {"RemotePlace": {"name": place}}
+    # in the same position: drivers are created in the file's order, a
+    # strategy after what it binds
+    target["drivers"] = {
+        ("NetworkPowerDriver" if name == "ManualPowerDriver" else name):
+        ({"delay": 3.0} if name == "ManualPowerDriver" else args)
+        for name, args in (target.get("drivers") or {}).items()
+    }
+    for name, settings in (lab.get("drivers") or {}).items():
+        if name in target["drivers"]:
+            target["drivers"][name] = {**(target["drivers"][name] or {}), **settings}
+    config.pop("tools", None)
+    if lab.get("tools"):
+        config["tools"] = lab["tools"]
+    with tempfile.NamedTemporaryFile(
+        "w", prefix=f"kao-{place}-", suffix=".yaml", delete=False, encoding="utf-8"
+    ) as copy:
+        yaml.safe_dump(config, copy, sort_keys=False)
+    return copy.name
 
 
 class LabgridConsole:
@@ -83,6 +124,7 @@ class LabgridSession:
         self.env = None
         self.target = None
         self.flashed = False
+        self._copy = None
 
     def open(self):
         """Load the environment and resolve the target."""
@@ -97,8 +139,13 @@ class LabgridSession:
         except ImportError as exc:
             raise RuntimeError(f"physical boards need labgrid; {UPDATE_HINT}") from exc
         check_bao_boards()
+        env_path = self.env_path
+        if self.acquired:
+            from lab import remote  # pylint: disable=import-outside-toplevel
+            env_path = lab_environment(self.env_path, self.acquired, remote.lab_config())
+            self._copy = env_path if env_path != self.env_path else None
         try:
-            self.env = Environment(config_file=self.env_path)
+            self.env = Environment(config_file=env_path)
         except ModuleNotFoundError as exc:
             raise RuntimeError(f"{self.env_path} imports {exc.name}; {UPDATE_HINT}") from exc
         self.target = self.env.get_target()
@@ -154,35 +201,16 @@ class LabgridSession:
         """The console wrapped for the kao logger."""
         return LabgridConsole(self.console())
 
-    def uboot(self):
-        """The U-Boot driver; activating it waits for the prompt."""
-        return self._driver("UBootDriver")
+    def boot(self, images, firmware=None):
+        """Power cycle the board and start the images, the way its strategy knows."""
+        self.target.get_strategy().boot(images, firmware=firmware)
 
-    def provider(self):
-        """The file provider the board can fetch from, or None."""
-        from labgrid.exceptions import NoDriverFoundError  # pylint: disable=import-outside-toplevel
-        for name in ("TFTPProviderDriver", "HTTPProviderDriver"):
-            try:
-                return self._driver(name)
-            except NoDriverFoundError:
-                continue
-        return None
-
-    def loader(self):
-        """The driver that loads images into the board (JTAG, debugger, flash programmer), or None."""
-        for driver in self.target.drivers:
-            if callable(getattr(driver, "load", None)):
-                return self._driver(driver.__class__)
-        return None
-
-    def stop_loader(self):
-        """End the session a debugger loader keeps open after loading."""
-        loader = self.loader()
-        if loader is not None and callable(getattr(loader, "stop", None)):
-            try:
-                loader.stop()
-            except Exception as exc:  # pylint: disable=broad-except
-                print_log("WARNING", f"Stopping the loader failed: {exc}", tab_level=1)
+    def off(self):
+        """Power the board off and end what the boot left open, reporting instead of raising."""
+        try:
+            self.target.get_strategy().off()
+        except Exception as exc:  # pylint: disable=broad-except
+            print_log("WARNING", f"Powering the board off failed: {exc}", tab_level=1)
 
     def has_storage(self):
         """Whether any driver can write an image to the board's boot medium."""
@@ -207,20 +235,15 @@ class LabgridSession:
         self.flashed = True
         print_log("SUCCESS", "Board flashed.", tab_level=1)
 
-    def power_off(self):
-        """Power the board off, reporting instead of raising."""
-        try:
-            self.power().off()
-        except Exception as exc:  # pylint: disable=broad-except
-            print_log("WARNING", f"Power off failed: {exc}", tab_level=1)
-
     def close(self):
         """Power off and release everything the target holds, the lab board included."""
         if self.target is not None:
-            self.stop_loader()
-            self.power_off()
+            self.off()
             self.target.cleanup()
             self.target = None
+        if self._copy:
+            os.unlink(self._copy)
+            self._copy = None
         if self.acquired:
             from lab import remote  # pylint: disable=import-outside-toplevel
             remote.release(self.acquired)

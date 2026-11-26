@@ -17,7 +17,6 @@ sys.path.append(os.path.abspath(os.path.join(cur_dir, "../toolchains")))
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../")))
 tricore_elf = getattr(importlib.import_module("tricore_elf"), "tricore_elf")
 from generic_platform import generic_platform, guest_elfs  # pylint: disable=wrong-import-position
-from lab.boot import debugger_boot  # pylint: disable=wrong-import-position
 
 TIMER_FREQ = 50000000   # Hz — AURIX TC4x STM
 CPU_FREQ   = 100000000   # Hz — AURIX TC4x TriCore
@@ -60,4 +59,4 @@ class tc4dx(generic_platform):  # pylint: disable=invalid-name,too-many-instance
             shutil.copy(run_bin.replace(".bin", ".elf"), run_img)
             images.append(run_img)
         images += guest_elfs(guests_bins)
-        debugger_boot(session, os.path.join(cur_dir, "tc4dx", "t32.cmm"), images)
+        session.boot([(os.path.join(cur_dir, "tc4dx", "t32.cmm"), None)] + [(image, None) for image in images])

@@ -13,6 +13,8 @@
 #
 # Run:
 #   make tests PLATFORM=s32z270
+#   make tests PLATFORM=s32z270 KAO_REMOTE=y    # a board of a lab: its devices, power
+#                                             # socket and tools replace the ones here
 #
 # Works as it is with one such board plugged in: the devices are matched by
 # type, and kao tells you what is missing and when to switch the power. Copy
@@ -48,14 +50,15 @@ targets:
         executable: t32marm
         sys: /opt/t32
         go: false                       # kao's script starts the target itself
+      LoaderStrategy:
+        # seconds from power-on until the debugger answers, when it is powered
+        # from the same socket as the board
+        settle: 25
     options:
       tools: [t32marm, t32rem]
       connect:
         console0: "plug the board's micro-USB J119 into this machine"
         debugger: "plug the Lauterbach's USB cable into this machine and power the debugger"
-      # seconds from power-on until the debugger answers, when it is powered
-      # from the same socket as the board
-      power_settle: 25
 # tools:
 #   t32marm: /opt/t32/bin/pc_linux64/t32marm
 #   t32rem: /opt/t32/bin/pc_linux64/t32rem

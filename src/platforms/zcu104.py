@@ -24,8 +24,6 @@ for _p in (
 aarch64_none_elf = getattr(importlib.import_module("aarch64_none_elf"), "aarch64_none_elf")
 generic_platform = getattr(importlib.import_module("generic_platform"), "generic_platform")
 uboot = getattr(importlib.import_module("uboot"), "uboot")
-uboot_net_boot = getattr(importlib.import_module("lab.boot"), "uboot_net_boot")
-uboot_jtag_boot = getattr(importlib.import_module("lab.boot"), "uboot_jtag_boot")
 
 TIMER_FREQ = 100_000_000  # Hz
 CPU_FREQ = 1_200_000_000  # Hz
@@ -102,10 +100,5 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         super().run_command(bootgen_cmd, cwd=boot_bin_path, log_tab_level=2).wait()
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
-        """Power cycle the lab board and load run_bin, over JTAG or through U-Boot."""
-        session.power().cycle()
-        if session.loader() is not None:
-            firmware = os.path.dirname(self.firmware_image)
-            uboot_jtag_boot(session, run_bin, self.load_addr, firmware)
-        else:
-            uboot_net_boot(session, run_bin, self.load_addr)
+        """Boot the board into run_bin; the firmware is for boards loaded over JTAG."""
+        session.boot([(run_bin, self.load_addr)], firmware=os.path.dirname(self.firmware_image))
