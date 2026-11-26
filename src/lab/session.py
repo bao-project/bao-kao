@@ -100,7 +100,10 @@ class LabgridConsole:
 
         while b"\n" not in self._buffer:
             try:
-                self._buffer += self._console.read(size=1, timeout=self._timeout)
+                # the driver's own read, not its public one: that one records a
+                # labgrid step, and steps cannot overlap between the threads
+                # that read a board's consoles
+                self._buffer += self._console._read(size=1, timeout=self._timeout)  # pylint: disable=protected-access
             except TIMEOUT:
                 return b""
         line, _, self._buffer = self._buffer.partition(b"\n")
@@ -108,7 +111,7 @@ class LabgridConsole:
 
     def write(self, data):
         """Send bytes to the board."""
-        self._console.write(data)
+        self._console._write(data)  # pylint: disable=protected-access
 
     def close(self):
         """The driver owns the connection; nothing to close here."""
