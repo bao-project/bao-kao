@@ -195,6 +195,7 @@ commands) is the strategy's business, the same on the desk and in a lab.
 | 3 | `s32z270` | TRACE32 loads the ELFs into RAM | `LoaderStrategy`, `Trace32Driver` (`t32marm`) | `s32z270.yaml` |
 | 4 | `tc4dx` | TRACE32 programs the flash | `LoaderStrategy`, `Trace32Driver` (`t32mtc`) | `tc4dx.yaml` |
 | 5 | `rh850` | `rfp-cli` programs the flash through an E2 | `LoaderStrategy`, `RFPDriver` | `rh850.yaml` |
+| 6 | `k3-com260` | an SD card behind a USB-SD-Mux, written before every boot | `SDCardStrategy`, `USBSDMuxDriver`, `USBStorageDriver` | `k3-com260.yaml` |
 
 ### The labgrid dependency
 
@@ -320,6 +321,29 @@ make tests PLATFORM=s32z270
    address 0, and `rfp-cli` resets the device into it.
 3. The strategy's `settle` is how long it waits after power-on
    before it loads: a debugger fed from the board's own socket has to boot.
+
+### A board that boots from an SD card
+
+The K3 CoM260 boots from a card in a USB-SD-Mux; its internal storage, with
+the vendor system, is left alone.
+
+```sh
+make tests PLATFORM=k3-com260
+```
+
+1. kao wraps the run image in the FIT the card's boot script loads
+   (`bao.itb`), and the strategy builds a card image around it: the board's
+   firmware at the offsets its boot ROM expects, and a `bootfs` partition
+   with the script and the payload. The layout is the `card` setting of the
+   strategy in `k3-com260.yaml`.
+2. With the board off, the mux hands the card to this machine (or to the
+   lab's server), the image is written, the card goes back and the board is
+   powered on. U-Boot's script starts Bao with `bootm`; kao never types at a
+   prompt.
+3. The firmware (SpacemiT's OpenSBI and U-Boot at a pinned tag) is built by
+   kao the first time, with `riscv64-unknown-linux-gnu-` from `PATH`; the
+   card is built with `mkimage`, `mke2fs` and `sgdisk` on this machine, also
+   for a board in a lab.
 
 ### Boards in a lab
 

@@ -20,7 +20,7 @@ from constants import print_log  # pylint: disable=import-error
 
 
 # the oldest labgrid-bao-boards with every driver and strategy the environment files name
-BAO_BOARDS_MIN = (0, 3, 0)
+BAO_BOARDS_MIN = (0, 4, 0)
 UPDATE_HINT = "run: pip install -U -r requirements.txt (in the kao directory)"
 
 
@@ -60,14 +60,17 @@ def lab_environment(env_path, place, lab=None):
     target["resources"] = {"RemotePlace": {"name": place}}
     # in the same position: drivers are created in the file's order, a
     # strategy after what it binds
-    target["drivers"] = {
-        ("NetworkPowerDriver" if name == "ManualPowerDriver" else name):
-        ({"delay": 3.0} if name == "ManualPowerDriver" else args)
-        for name, args in (target.get("drivers") or {}).items()
-    }
-    for name, settings in (lab.get("drivers") or {}).items():
-        if name in target["drivers"]:
-            target["drivers"][name] = {**(target["drivers"][name] or {}), **settings}
+    drivers = target.get("drivers") or {}
+    # a list when a driver appears twice, such as two consoles
+    entries = drivers if isinstance(drivers, list) else [{name: args} for name, args in drivers.items()]
+    settings = lab.get("drivers") or {}
+    rewritten = []
+    for entry in entries:
+        (name, args), = entry.items()
+        if name == "ManualPowerDriver":
+            name, args = "NetworkPowerDriver", {"delay": 3.0}
+        rewritten.append({name: {**(args or {}), **settings.get(name, {})}})
+    target["drivers"] = rewritten
     config.pop("tools", None)
     if lab.get("tools"):
         config["tools"] = lab["tools"]
@@ -192,17 +195,23 @@ class LabgridSession:
         from labgrid.protocol import PowerProtocol  # pylint: disable=import-outside-toplevel
         return self._driver(PowerProtocol)
 
-    def console(self):
-        """The board's console driver."""
+    def consoles(self):
+        """The board's console drivers, opened."""
         from labgrid.protocol import ConsoleProtocol  # pylint: disable=import-outside-toplevel
-        return self._driver(ConsoleProtocol)
+        found = [driver for driver in self.target.drivers if isinstance(driver, ConsoleProtocol)]
+        for driver in found:
+            self.target.activate(driver)
+        return found
 
-    def console_reader(self):
-        """The console wrapped for the kao logger."""
-        return LabgridConsole(self.console())
+    def console_readers(self):
+        """Every console of the board wrapped for the kao logger."""
+        return [LabgridConsole(console) for console in self.consoles()]
 
     def boot(self, images, firmware=None):
         """Power cycle the board and start the images, the way its strategy knows."""
+        # all of them before the board starts: a guest may print on another
+        # port than the hypervisor
+        self.consoles()
         self.target.get_strategy().boot(images, firmware=firmware)
 
     def off(self):
