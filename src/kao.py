@@ -87,11 +87,11 @@ def _resolve_platform_class(platforms, platform_name):
             return platform_class
     return None
 
-def default_lg_env(platform_name, remote=False):
-    """The environment file kao ships for a board of this platform, on the desk or in a lab."""
+def default_lg_env(platform_name):
+    """The environment file kao ships for a board of this platform."""
     envs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab", "envs")
     for candidate in _platform_name_candidates(platform_name):
-        path = os.path.join(envs, f"{candidate}-remote.yaml" if remote else f"{candidate}.yaml")
+        path = os.path.join(envs, f"{candidate}.yaml")
         if os.path.isfile(path):
             print_log("INFO", f"No --lg-env given: using {path}", tab_level=0)
             return path
@@ -483,8 +483,7 @@ class TestFramework:
                 )
                 logger_inst.wait_for_finish(log_threads, timeout=platform.boot_timeout)
             finally:
-                self.lab.stop_loader()
-                self.lab.power_off()
+                self.lab.off()
             return
 
         if not platform.is_emulated:
@@ -790,7 +789,7 @@ def main():
                 "wait": config.get("lab_wait"),
             }
         if not config.get("lg_env"):
-            config["lg_env"] = default_lg_env(config["platform"], remote is not None)
+            config["lg_env"] = default_lg_env(config["platform"])
         print_log("INFO", "Opening labgrid session ...", tab_level=0)
         kao_runner.lab = LabgridSession(config["lg_env"], config.get("lg_place"), remote)
 

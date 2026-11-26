@@ -16,7 +16,6 @@ sys.path.append(os.path.abspath(os.path.join(cur_dir, "../")))
 
 from v850_elf import v850_elf  # pylint: disable=wrong-import-position
 from generic_platform import generic_platform  # pylint: disable=wrong-import-position
-from lab.boot import flash_boot  # pylint: disable=wrong-import-position
 
 
 class rh850(generic_platform):  # pylint: disable=invalid-name
@@ -72,4 +71,4 @@ class rh850(generic_platform):  # pylint: disable=invalid-name
                 if name.endswith(".hex")
             ]
         images.append((run_bin, "0x0"))
-        flash_boot(session, images)
+        session.boot(images)

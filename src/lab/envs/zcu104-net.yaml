@@ -13,7 +13,7 @@
 #
 # The HTTPProvider needs a web server on this machine serving `internal` on
 # port 80, e.g. `sudo python3 -m http.server 80 --directory /srv/kao-http`.
-# U-Boot fetches with the legacy `wget host:path` form (uboot_wget: legacy).
+# U-Boot fetches with the legacy `wget host:path` form (wget: legacy).
 #
 # Power, one of: a Shelly Power Strip 4 Gen4 or Plug M Gen3 on the network
 # (NetworkPowerPort, model shelly_gen2, local RPC, no account), an EnerGenie
@@ -52,5 +52,6 @@ targets:
         autoboot: "Hit any key to stop autoboot"
         interrupt: "\n"
         login_timeout: 60
-    options:
-      uboot_wget: legacy
+      UBootNetStrategy:
+        wget: legacy                  # this U-Boot takes host:path, not a URL
+        # serverip: 192.168.1.10      # when DHCP does not hand it out
