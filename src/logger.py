@@ -203,6 +203,8 @@ class TestLogger:  # pylint: disable=too-many-instance-attributes
                 if len(parts) >= 2:
                     command = parts[0] + " " + parts[1]
                     if command in self.logger_commands:
+                        # a command is answered on the port it arrived on
+                        self.serial_port = ser_port
                         self.logger_commands[command](line)
                     else:
                         self.test_results = line
