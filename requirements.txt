@@ -1,0 +1,7 @@
+jinja2
+prettytable
+pyserial
+pyyaml
+# physical boards
+labgrid==26.0
+labgrid-bao-boards @ git+https://github.com/bao-project/labgrid-bao-boards
