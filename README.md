@@ -182,22 +182,19 @@ Options: `--remote` (or `$KAO_REMOTE`) runs on a board in a lab, see below;
 a remote environment; `--flash` writes the boot firmware before running. The
 firmware is also flashed whenever kao built it in the same invocation.
 
-What kao expects from the target: a power driver, a console driver, and the
-driver the platform's boot strategy needs. Platforms that boot through
-U-Boot need a `UBootDriver` and a TFTP or HTTP provider: kao stages the run
-image on the provider, interrupts autoboot, runs `dhcp` and fetches the
-image, then jumps to it and hands the console to its logger. The optional
-target option `serverip` sets the address of the provider as the board sees
-it. Platforms loaded by a debugger or a flash programmer need a loader, a
-driver with a `load(images)` method.
+What kao expects from the target: a console driver and a boot strategy from
+labgrid-bao-boards, which binds the power driver and whatever loads the
+board. A platform hands the strategy its images and reads the console; how
+they reach the board (power cycle, firmware, JTAG, debugger, U-Boot
+commands) is the strategy's business, the same on the desk and in a lab.
 
-| # | Platform | Boot | Loader driver | Environment files |
+| # | Platform | Boot | Strategy, loader driver | Environment file |
 |---|---|---|---|---|
-| 1 | `zcu104` | JTAG, nothing on the board | `ZynqMPJTAGBootDriver` (`xsdb`) | `zcu104.yaml`, `zcu104-remote.yaml` |
-| 2 | `zcu104` | U-Boot fetches the image over the network | none (`UBootDriver` and a provider) | `zcu104-net.yaml`, `zcu104-net-remote.yaml` |
-| 3 | `s32z270` | TRACE32 loads the ELFs into RAM | `Trace32Driver` (`t32marm`) | `s32z270.yaml`, `s32z270-remote.yaml` |
-| 4 | `tc4dx` | TRACE32 programs the flash | `Trace32Driver` (`t32mtc`) | `tc4dx.yaml`, `tc4dx-remote.yaml` |
-| 5 | `rh850` | `rfp-cli` programs the flash through an E2 | `RFPDriver` | `rh850.yaml`, `rh850-remote.yaml` |
+| 1 | `zcu104` | JTAG, nothing on the board | `UBootLoaderStrategy`, `ZynqMPJTAGBootDriver` (`xsdb`) | `zcu104.yaml` |
+| 2 | `zcu104` | U-Boot fetches the image over the network | `UBootNetStrategy`, a TFTP or HTTP provider | `zcu104-net.yaml` |
+| 3 | `s32z270` | TRACE32 loads the ELFs into RAM | `LoaderStrategy`, `Trace32Driver` (`t32marm`) | `s32z270.yaml` |
+| 4 | `tc4dx` | TRACE32 programs the flash | `LoaderStrategy`, `Trace32Driver` (`t32mtc`) | `tc4dx.yaml` |
+| 5 | `rh850` | `rfp-cli` programs the flash through an E2 | `LoaderStrategy`, `RFPDriver` | `rh850.yaml` |
 
 ### The labgrid dependency
 
@@ -223,38 +220,39 @@ What comes from where:
    console, U-Boot, file providers and storage, and the whole remote side
    (coordinator, exporter, ssh transport).
 2. labgrid-bao-boards provides the
-   drivers labgrid lacks for the boards Bao runs on: booting a ZynqMP over
-   JTAG, loading through TRACE32, programming with `rfp-cli`. It is a second pip package that depends on labgrid
+   drivers labgrid lacks for the boards Bao runs on (booting a ZynqMP over
+   JTAG, loading through TRACE32, programming with `rfp-cli`) and the boot
+   strategies that sequence them. It is a second pip package that depends on labgrid
    alone; an environment file enables it with `imports: [labgrid_bao_boards]`.
-3. kao provides `src/lab`: the session that asks labgrid for drivers
-   (`session.py`) and the boot routines built on them (`boot.py`). It holds
-   no board access code of its own.
-4. The environment files in `src/lab/envs`: one per platform for a board on
-   the desk, used as they are, and a `-remote.yaml` one for a board in a lab.
+3. kao provides `src/lab`: the session that opens the labgrid target and
+   calls its strategy (`session.py`) and the reservation of a lab board
+   (`remote.py`). It holds no board access code of its own.
+4. The environment files in `src/lab/envs`: one per platform, describing
+   the kind of board. It is used as it is on the desk and for a board in a
+   lab.
 
 ### Desk or lab: how kao decides
 
-kao does not decide; the environment file does. Its `resources` either list
-the board's devices, which are then on this machine, or name a place in a
-lab:
+The same environment file serves both. On the desk its `resources` are the
+devices on this machine. With `--remote` kao reserves a board in the lab and
+loads the file with three things replaced:
 
-```yaml
-resources:                     # on the desk
-  - USBSerialPort:
-      match: {ID_SERIAL_SHORT: "1234"}
-```
+1. the `resources` become the reserved board (labgrid's `RemotePlace`), so
+   the devices are whichever that board has;
+2. a `ManualPowerDriver` becomes a `NetworkPowerDriver`, the lab's socket;
+3. the `tools` paths of this machine are dropped: in a lab the vendor tools
+   run on its server, from its `PATH`. Where the lab keeps them elsewhere,
+   `tools` and `drivers` in `~/.config/kao/lab.yaml` give the paths and the
+   driver settings that hold there, for example
+   `drivers: {Trace32Driver: {sys: /opt/tools/t32}}`.
 
-```yaml
-resources:                     # in a lab
-  RemotePlace:
-    name: !template $LG_PLACE
-```
-
-The `drivers` below are the same in both, and so is everything kao does.
+The other `drivers`, and so everything kao does, stay as they are. A file
+that names a `RemotePlace` itself is used unchanged, for a lab that needs
+other settings: pass it with `--lg-env`.
 
 | # | | Desk | Lab |
 |---|---|---|---|
-| 1 | Environment file | lists the devices (`zcu104.yaml`) | names a place (`zcu104-remote.yaml`) |
+| 1 | Devices | the ones the file matches on this machine | those of the board kao reserved |
 | 2 | labgrid runs | in the kao process only | in the kao process, plus the lab's coordinator and exporter |
 | 3 | Devices are reached | directly | through ssh to the exporter host (`LG_PROXY`), after asking the coordinator (`LG_COORDINATOR`) where they are |
 | 4 | Reservation | none | kao reserves a free board and gives it back |
@@ -297,9 +295,10 @@ the SD card is not reachable from kao, so copy that BOOT.bin to the card's
 boot partition once. Every run then power cycles the board, stops U-Boot at
 its prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it.
 
-A platform boots through a loader when its environment declares one, a
-driver with a `load(images)` method; without one the ZCU104 falls back to
-this network boot.
+Which way a ZCU104 boots is the environment file's choice of strategy:
+`UBootLoaderStrategy` in `zcu104.yaml`, `UBootNetStrategy` here. The
+strategy's `serverip` sets the provider's address as the board sees it, when
+DHCP does not hand it out.
 
 ### Boards behind a debugger or a flash programmer
 
@@ -319,7 +318,7 @@ make tests PLATFORM=s32z270
    the test and is closed after it.
 2. `rh850`: kao programs the guests' `.hex` files, then the run image at
    address 0, and `rfp-cli` resets the device into it.
-3. The target option `power_settle` is how long kao waits after power-on
+3. The strategy's `settle` is how long it waits after power-on
    before it loads: a debugger fed from the board's own socket has to boot.
 
 ### Boards in a lab
@@ -353,9 +352,9 @@ python3 tests/kao/src/kao.py -p zcu104 --remote ...     # the same
    first free one. With all of them taken it waits and tries again, `tries`
    times, `wait` seconds apart (`--lab-tries`, `--lab-wait` override the
    file), and then stops with the reason the lab gave.
-2. It runs with `src/lab/envs/<platform>-remote.yaml`, which names no
-   devices: they come from the board the lab handed out. `--lg-env` selects
-   another file, `--lg-place` one board by name.
+2. It runs with the platform's environment file, the devices being those
+   of the board the lab handed out. `--lg-env` selects another file,
+   `--lg-place` one board by name.
 3. It gives the board back when the run ends, also after a failure or an
    interrupt.
 

@@ -23,7 +23,6 @@ for _p in (
 from arm_none_eabi import arm_none_eabi  # pylint: disable=wrong-import-position
 # pylint: disable=duplicate-code
 from generic_platform import generic_platform, guest_elfs  # pylint: disable=wrong-import-position
-from lab.boot import debugger_boot  # pylint: disable=wrong-import-position
 
 TIMER_FREQ = 40_000_000  # Hz
 CPU_FREQ = 1_000_000_000  # Hz
@@ -79,4 +78,4 @@ class s32z270(generic_platform):  # pylint: disable=invalid-name,too-many-instan
             shutil.copy(run_bin.replace(".bin", ".elf"), run_img)
             images.append(run_img)
         images += guest_elfs(guests_bins)
-        debugger_boot(session, os.path.join(CUR_DIR, "s32z270", "t32.cmm"), images)
+        session.boot([(os.path.join(CUR_DIR, "s32z270", "t32.cmm"), None)] + [(image, None) for image in images])

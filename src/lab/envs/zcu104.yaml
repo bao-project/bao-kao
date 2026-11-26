@@ -11,6 +11,8 @@
 #
 # Run:
 #   make tests PLATFORM=zcu104
+#   make tests PLATFORM=zcu104 KAO_REMOTE=y    # a board of a lab: its devices, power
+#                                             # socket and tools replace the ones here
 #
 # Works as it is with one such board plugged in: the devices are matched by
 # type, and kao tells you what is missing and when to switch the power. Copy
@@ -50,6 +52,7 @@ targets:
         autoboot: "Hit any key to stop autoboot"
         interrupt: "\n"
         login_timeout: 60
+      UBootLoaderStrategy: {}
     options:
       tools: [xsdb]
       connect:
