@@ -338,8 +338,11 @@ wait: 30                       # seconds between tries
 ```
 
 `proxy` is a host your ssh reaches without a password, typically an entry in
-`~/.ssh/config`. Your user name there must be your user name here: a board is
-held by `<machine>/<user>`. Then:
+`~/.ssh/config`. kao asks that host which account your key logs in to and
+holds the board as that account on that machine, whatever your user name is
+here. A board kao holds is therefore also yours from a shell on the lab, and
+the other way around (`user` and `host` in the file override what the host
+answers). Then:
 
 ```sh
 make tests PLATFORM=zcu104 KAO_REMOTE=y
