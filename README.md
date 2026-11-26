@@ -146,26 +146,39 @@ results only, 1 one line per test with failure details and kao's main steps,
 filtering: `tf` shows the test output, `full` the whole serial log including
 the `[KAO-C]` protocol lines),
 `--tests-root`, `--tests-src`, `--envs`, `--plat-virt-args`,
-`--serial-port`, `--no-firmware-build`, `--no-toolchain-build`, `--wrkdir`.
+`--no-firmware-build`, `--no-toolchain-build`, `--wrkdir`.
 Run with `-h` for the full list.
 
 ## Boards through labgrid
 
-Boards can be driven through [labgrid](https://labgrid.readthedocs.io/)
-instead of a fixed serial device. labgrid becomes the board access layer:
-reservation, power, console, flashing and image transport come from an
-environment file, and kao only asks for drivers by protocol. The same file
-shape describes a board on the desk or one behind a labgrid exporter in a lab,
-so kao never knows the difference.
+Emulated platforms (QEMU, FVP) run on this machine and kao launches them
+itself. Physical boards are always driven through
+[labgrid](https://labgrid.readthedocs.io/), which is the board access layer:
+reservation, power, console, loading and image transport come from an
+environment file, and kao only asks for drivers. The same file shape
+describes a board on the desk or one behind a labgrid exporter in a lab, so
+kao never knows the difference.
 
 ```sh
-pip install labgrid
+pip install -r tests/kao/requirements.txt
+make tests PLATFORM=zcu104                              # the board plugged into this machine
+LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104     # your own environment file
 python3 tests/kao/src/kao.py -p zcu104 --lg-env ~/lab/zcu104.yaml ...
-LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104     # same thing
 ```
 
-Options: `--lg-env` (or `$LG_ENV`) selects the environment file and switches
-the board path to labgrid; `--lg-place` (or `$LG_PLACE`) names the place for
+Without an environment file kao takes the one it ships for the platform,
+`src/lab/envs/<platform>.yaml`. Those files need no editing for one board
+plugged into this machine: they match the board's USB devices by type, not
+by serial number, and use `ManualPowerDriver`, so kao asks you to power
+cycle the board when it needs to. Each file starts with what to connect
+and where, and the software it needs. Before a run kao checks both: it
+stops if a vendor tool the file lists (`xsdb`, TRACE32, `rfp-cli`) is not
+installed, and it names any device that is not connected (the console
+cable, the debugger) and waits until it appears. Copy one and edit the copy to add a power
+socket, or serial numbers once two boards of a kind share the machine.
+
+Options: `--remote` (or `$KAO_REMOTE`) runs on a board in a lab, see below;
+`--lg-env` (or `$LG_ENV`) selects another environment file; `--lg-place` (or `$LG_PLACE`) names the place for
 a remote environment; `--flash` writes the boot firmware before running. The
 firmware is also flashed whenever kao built it in the same invocation.
 
@@ -175,17 +188,30 @@ U-Boot need a `UBootDriver` and a TFTP or HTTP provider: kao stages the run
 image on the provider, interrupts autoboot, runs `dhcp` and fetches the
 image, then jumps to it and hands the console to its logger. The optional
 target option `serverip` sets the address of the provider as the board sees
-it.
+it. Platforms loaded by a debugger or a flash programmer need a loader, a
+driver with a `load(images)` method.
+
+| # | Platform | Boot | Loader driver | Environment files |
+|---|---|---|---|---|
+| 1 | `zcu104` | JTAG, nothing on the board | `ZynqMPJTAGBootDriver` (`xsdb`) | `zcu104.yaml`, `zcu104-remote.yaml` |
+| 2 | `zcu104` | U-Boot fetches the image over the network | none (`UBootDriver` and a provider) | `zcu104-net.yaml`, `zcu104-net-remote.yaml` |
+| 3 | `s32z270` | TRACE32 loads the ELFs into RAM | `Trace32Driver` (`t32marm`) | `s32z270.yaml`, `s32z270-remote.yaml` |
+| 4 | `tc4dx` | TRACE32 programs the flash | `Trace32Driver` (`t32mtc`) | `tc4dx.yaml`, `tc4dx-remote.yaml` |
+| 5 | `rh850` | `rfp-cli` programs the flash through an E2 | `RFPDriver` | `rh850.yaml`, `rh850-remote.yaml` |
 
 ### The labgrid dependency
 
 labgrid is a Python package, installed with pip; it is not a submodule and
-kao carries no copy of it. kao imports it only when `--lg-env` is given, so
-QEMU runs and the fixed serial path work without it.
+kao carries no copy of it. `requirements.txt` lists it, pinned, together
+with labgrid-bao-boards and kao's other Python packages. kao imports labgrid
+only for a physical board, so emulated platforms run without it.
 
 ```sh
-pip install labgrid==26.0
+pip install -r requirements.txt
 ```
+
+kao checks the installed labgrid-bao-boards against the oldest version it
+works with and tells you to run that command again when it is too old.
 
 Any recent labgrid drives a board on the desk. For boards in a lab, install
 the version the lab's coordinator runs, since client and coordinator must
@@ -197,17 +223,14 @@ What comes from where:
    console, U-Boot, file providers and storage, and the whole remote side
    (coordinator, exporter, ssh transport).
 2. labgrid-bao-boards provides the
-   drivers labgrid lacks for the boards Bao runs on, such as booting a
-   ZynqMP over JTAG. It is a second pip package that depends on labgrid
+   drivers labgrid lacks for the boards Bao runs on: booting a ZynqMP over
+   JTAG, loading through TRACE32, programming with `rfp-cli`. It is a second pip package that depends on labgrid
    alone; an environment file enables it with `imports: [labgrid_bao_boards]`.
-   Install it for the boards that need it:
-   `pip install git+https://github.com/bao-project/labgrid-bao-boards`.
 3. kao provides `src/lab`: the session that asks labgrid for drivers
    (`session.py`) and the boot routines built on them (`boot.py`). It holds
-   no board access code of its own; the one driver under `drivers/` belongs
-   to the fake board below.
-4. The environment files in `src/lab/envs` are examples to copy: a file
-   holds serial numbers and addresses of one setup.
+   no board access code of its own.
+4. The environment files in `src/lab/envs`: one per platform for a board on
+   the desk, used as they are, and a `-remote.yaml` one for a board in a lab.
 
 ### Desk or lab: how kao decides
 
@@ -234,92 +257,114 @@ The `drivers` below are the same in both, and so is everything kao does.
 | 1 | Environment file | lists the devices (`zcu104.yaml`) | names a place (`zcu104-remote.yaml`) |
 | 2 | labgrid runs | in the kao process only | in the kao process, plus the lab's coordinator and exporter |
 | 3 | Devices are reached | directly | through ssh to the exporter host (`LG_PROXY`), after asking the coordinator (`LG_COORDINATOR`) where they are |
-| 4 | Reservation | none | acquire the place first, as the user and machine that run kao |
-| 5 | Vendor tools (xsdb) | installed here | installed on the exporter host |
-| 6 | Run | `LG_ENV=zcu104.yaml make tests ...` | `LG_ENV=zcu104-remote.yaml LG_PLACE=zcu104-1 make tests ...` |
+| 4 | Reservation | none | kao reserves a free board and gives it back |
+| 5 | Vendor tools (xsdb, TRACE32, rfp-cli) | installed here | installed on the exporter host |
+| 6 | Run | `make tests ...` | `make tests ... KAO_REMOTE=y` |
 
 kao always runs on your machine, next to the build. Nothing of kao runs in
 the lab.
 
-### Trying it without hardware
-
-`src/lab/fakeboard/fakeboard.py` runs a QEMU instance dressed as a lab board:
-a console on a TCP port that survives power cycles, power and flash over
-HTTP, and a TFTP directory the board reaches through QEMU user networking.
-`src/lab/envs/qemu-aarch64-virt.yaml` describes it for labgrid.
-
-```sh
-python3 tests/kao/src/lab/fakeboard/fakeboard.py       # in another terminal
-LG_ENV=tests/kao/src/lab/envs/qemu-aarch64-virt.yaml make tests PLATFORM=qemu-aarch64-virt
-```
-
-The first run builds the QEMU firmware and flashes it into the fake board.
-The firmware is the same one the local QEMU launch uses: U-Boot autoboots
-after two seconds, and on a lab board kao interrupts that autoboot and drives
-the prompt instead. Without `--lg-env` the QEMU platform keeps launching QEMU
-locally as before; the fake board only exists to develop and test the labgrid
-path.
-
-### A ZCU104 on the desk
-
-`src/lab/envs/zcu104.yaml` describes a ZCU104 connected to this machine:
-the PS UART0 of its FTDI (matched by USB serial number, so the /dev name
-does not matter), an EnerGenie EG-PMS2 outlet for power, and an HTTP
-provider U-Boot fetches the run image from. Copy it, fill in the serial
-number and this machine's address, serve the provider directory on port 80
-(`sudo python3 -m http.server 80 --directory /srv/kao-http`), and:
-
-```sh
-LG_ENV=~/lab/zcu104.yaml make tests PLATFORM=zcu104
-```
-
-kao builds BOOT.bin under `wrkdir/platforms/firmware/prebuilt_firmware/`
-as for any other run; the SD card is not reachable from kao, so copy that
-BOOT.bin to the card's boot partition once. Every run then power cycles the board, stops U-Boot at its
-prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it. Without an
-EG-PMS2, switch the environment to `ManualPowerDriver` and kao asks you to
-power cycle the board when it needs to.
-
 ### A ZCU104 over JTAG
 
-With the boot-mode switches on JTAG the board needs no SD card and no
-Ethernet. `src/lab/envs/zcu104-jtag.yaml` adds the JTAG cable as a resource
-and `ZynqMPJTAGBootDriver`, from labgrid-bao-boards, as the loader:
-after the power cycle it runs `xsdb` to put the PMU firmware, the FSBL, TF-A
-and U-Boot into RAM together with the run image, then kao stops U-Boot at
-its prompt and jumps to the image. The firmware is the set kao builds under
+The default for the ZCU104. With the boot-mode switches (SW6) on JTAG the
+board needs no SD card and no Ethernet. `src/lab/envs/zcu104.yaml` has the
+board's one USB cable as console and JTAG and `ZynqMPJTAGBootDriver`, from
+labgrid-bao-boards, as the loader: after the power cycle it runs `xsdb` to
+put the PMU firmware, the FSBL, TF-A and U-Boot into RAM together with the
+run image, then kao stops U-Boot at its prompt and jumps to the image. The
+firmware is the set kao builds under
 `wrkdir/platforms/firmware/prebuilt_firmware/zcu104-zynqmp`. `xsdb` (Vivado,
 Vitis or Vivado Lab) must be in `PATH`, or named under `tools` in the
 environment file.
 
 ```sh
-LG_ENV=~/lab/zcu104-jtag.yaml make tests PLATFORM=zcu104
+make tests PLATFORM=zcu104
 ```
 
-A platform boots this way when its environment declares a loader, a driver
-with a `load(images, firmware)` method; without one the ZCU104 falls back to
-the U-Boot network boot above.
+### A ZCU104 over the network
+
+`src/lab/envs/zcu104-net.yaml` is for a board that boots from its SD card:
+U-Boot fetches the run image from an HTTP provider on this machine. Copy it,
+fill in this machine's address, serve the provider directory on port 80
+(`sudo python3 -m http.server 80 --directory /srv/kao-http`), and:
+
+```sh
+LG_ENV=~/lab/zcu104-net.yaml make tests PLATFORM=zcu104
+```
+
+kao builds BOOT.bin under `wrkdir/platforms/firmware/prebuilt_firmware/`;
+the SD card is not reachable from kao, so copy that BOOT.bin to the card's
+boot partition once. Every run then power cycles the board, stops U-Boot at
+its prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it.
+
+A platform boots through a loader when its environment declares one, a
+driver with a `load(images)` method; without one the ZCU104 falls back to
+this network boot.
+
+### Boards behind a debugger or a flash programmer
+
+The S32Z270 and the TC4Dx are loaded by a Lauterbach TRACE32, the RH850 by
+`rfp-cli` through an E2 emulator. Their environment files export the
+debugger or the emulator as a `USBFlashableDevice` and bind the loader
+driver to it.
+
+```sh
+make tests PLATFORM=s32z270
+```
+
+1. `s32z270`, `tc4dx`: after the power cycle kao starts PowerView without a
+   window and runs the platform's script (`src/platforms/<platform>/t32.cmm`)
+   with the run image and the guests as its arguments. The script starts the
+   target itself, hence `go: false` on the driver. PowerView stays up during
+   the test and is closed after it.
+2. `rh850`: kao programs the guests' `.hex` files, then the run image at
+   address 0, and `rfp-cli` resets the device into it.
+3. The target option `power_settle` is how long kao waits after power-on
+   before it loads: a debugger fed from the board's own socket has to boot.
 
 ### Boards in a lab
 
-With a labgrid coordinator and exporter (see the lab repository for the
-server side), a board is a place. The environment file then only lists the
-drivers; the resources come from the place:
+A labgrid lab is a server that boards are wired to: its coordinator keeps
+the boards (labgrid calls them places) and who holds each, its exporter
+publishes their devices. kao runs on your machine as always and reaches the
+board through ssh to that server. Describe the lab once, in
+`~/.config/kao/lab.yaml`:
 
-```sh
-export LG_COORDINATOR=lab:20408 LG_PROXY=lab   # isolated exporter: everything tunnels through ssh to lab
-labgrid-client -p zcu104-1 acquire
-LG_ENV=tests/kao/src/lab/envs/zcu104-remote.yaml LG_PLACE=zcu104-1 make tests PLATFORM=zcu104
-labgrid-client -p zcu104-1 release
+```yaml
+coordinator: localhost:20408   # the lab's coordinator, as seen from the ssh host
+proxy: lab                     # the ssh host everything is reached through
+tries: 10                      # how often to try when every board is taken
+wait: 30                       # seconds between tries
 ```
 
-`zcu104-jtag-remote.yaml` is the JTAG variant: the place must export the
-cable as a `USBFlashableDevice`, and `xsdb` runs on the exporter host after
-labgrid copied the firmware and the image there.
+`proxy` is a host your ssh reaches without a password, typically an entry in
+`~/.ssh/config`. Your user name there must be your user name here: a board is
+held by `<machine>/<user>`. Then:
 
-`qemu-aarch64-virt-remote.yaml` is the same for a fake board served by the
-lab host. Console bytes, power commands and file uploads travel over ssh to
-the exporter host as your own user; the place lock is labgrid's.
+```sh
+make tests PLATFORM=zcu104 KAO_REMOTE=y
+python3 tests/kao/src/kao.py -p zcu104 --remote ...     # the same
+```
+
+1. kao asks the lab for the boards tagged `board=<platform>` and reserves the
+   first free one. With all of them taken it waits and tries again, `tries`
+   times, `wait` seconds apart (`--lab-tries`, `--lab-wait` override the
+   file), and then stops with the reason the lab gave.
+2. It runs with `src/lab/envs/<platform>-remote.yaml`, which names no
+   devices: they come from the board the lab handed out. `--lg-env` selects
+   another file, `--lg-place` one board by name.
+3. It gives the board back when the run ends, also after a failure or an
+   interrupt.
+
+Vendor tools run on the lab server, where the cable is, after labgrid copied
+the images there; nothing but labgrid is needed on your machine. Console
+bytes, power commands and file uploads travel over ssh as your own user.
+
+What the lab must provide for kao: a place per board tagged
+`board=<platform>`, the console named `console0`, and the JTAG cable,
+debugger or emulator exported as a `USBFlashableDevice`. Without
+`~/.config/kao/lab.yaml`, labgrid's own `LG_COORDINATOR` and `LG_PROXY` are
+used.
 
 ## Driving kao from a project
 
