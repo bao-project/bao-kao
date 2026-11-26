@@ -1,0 +1,56 @@
+# RH850 U2A16 on this machine, flashed with rfp-cli through an E2 emulator.
+#
+# Connect:
+#   1. the E2 emulator to the board's debug connector and, by USB, to this
+#      machine;
+#   2. the board's USB serial port (console, 500000 baud) to this machine;
+#   3. the board's supply.
+#
+# Software:
+#   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
+#   2. rfp-cli, from Renesas Flash Programmer, in PATH or named under "tools".
+#
+# Run:
+#   make tests PLATFORM=rh850
+#
+# Works as it is with one such board plugged in: the devices are matched by
+# type, and kao tells you what is missing and when to switch the power. Copy
+# the file and edit the copy (LG_ENV=<copy>) to add ID_SERIAL_SHORT to the
+# matches, when two boards of this kind share the machine (labgrid takes the
+# first match), or a power socket.
+imports:
+  - labgrid_bao_boards
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_USB_DRIVER: "cdc_acm"    # any /dev/ttyACM* port
+          speed: 500000
+      - USBFlashableDevice:
+          name: programmer
+          match:
+            ID_VENDOR_ID: "045b"        # Renesas
+      # - NetworkPowerPort:           # a switchable socket, with NetworkPowerDriver below
+      #     model: shelly_gen2
+      #     host: http://192.168.1.20
+      #     index: 0
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      ManualPowerDriver: {}           # kao asks you to power cycle the board
+      # NetworkPowerDriver:
+      #   delay: 3.0
+      RFPDriver:
+        device: RH850/U2x
+        tool: e2
+        osc: 40.0
+    options:
+      tools: [rfp-cli]
+      connect:
+        console0: "plug the board's USB serial port into this machine and power the board"
+        programmer: "plug the E2 emulator's USB cable into this machine"
+# tools:
+#   rfp-cli: /opt/renesas/linux-x64/rfp-cli

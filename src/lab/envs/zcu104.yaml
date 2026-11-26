@@ -1,53 +1,59 @@
-# ZCU104 on the desk, driven through labgrid without a coordinator.
+# ZCU104 on this machine, booted over JTAG. Nothing is written to the board.
 #
-# Fill in the two placeholders:
-#   ID_SERIAL_SHORT  the serial number of the board's FTDI (J164), from
-#                    `udevadm info -q property -n /dev/ttyUSB1 | grep ID_SERIAL_SHORT`
-#   external         this machine's address on the network the board is on
+# Connect:
+#   1. boot-mode switches SW6 all ON (JTAG);
+#   2. micro-USB J164 (JTAG and UART) to this machine;
+#   3. the 12 V supply. No SD card, no Ethernet.
 #
-# The FTDI exposes four interfaces; interface 01 is the PS UART0 the demos and
-# kao use (ttyUSB1 when nothing else is plugged in).
+# Software:
+#   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
+#   2. xsdb, from Vivado, Vitis or Vivado Lab, in PATH or named under "tools".
 #
-# The HTTPProvider needs a web server on this machine serving `internal` on
-# port 80, e.g. `sudo python3 -m http.server 80 --directory /srv/kao-http`.
-# U-Boot fetches with the legacy `wget host:path` form (uboot_wget: legacy).
+# Run:
+#   make tests PLATFORM=zcu104
 #
-# Power, one of: a Shelly Power Strip 4 Gen4 or Plug M Gen3 on the network
-# (NetworkPowerPort, model shelly_gen2, local RPC, no account), an EnerGenie
-# EG-PMS2 on this machine's USB (SiSPMPowerPort, sispmctl), or no switchable
-# outlet at all (ManualPowerDriver: kao asks you to power cycle the board at
-# the right moment). Keep exactly one resource/driver pair uncommented.
+# Works as it is with one such board plugged in: the devices are matched by
+# type, and kao tells you what is missing and when to switch the power. Copy
+# the file and edit the copy (LG_ENV=<copy>) to add ID_SERIAL_SHORT to the
+# matches, when two boards of this kind share the machine (labgrid takes the
+# first match), or a power socket.
+imports:
+  - labgrid_bao_boards
 targets:
   main:
     resources:
       - USBSerialPort:
           name: console0
           match:
-            ID_SERIAL_SHORT: "XXXXXXXX"
+            ID_VENDOR_ID: "0403"
+            ID_MODEL_ID: "6011"
             ID_USB_INTERFACE_NUM: "01"
-      - NetworkPowerPort:
-          model: shelly_gen2
-          host: http://192.168.1.20
-          index: 0
-      # - SiSPMPowerPort:
-      #     index: 1
-      - HTTPProvider:
-          internal: /srv/kao-http
-          external: http://192.168.1.10/
+      - USBFlashableDevice:
+          name: jtag
+          match:
+            ID_VENDOR_ID: "0403"
+            ID_MODEL_ID: "6011"
+      # - NetworkPowerPort:           # a switchable socket, with NetworkPowerDriver below
+      #     model: shelly_gen2
+      #     host: http://192.168.1.20
+      #     index: 0
     drivers:
       SerialDriver:
         bindings:
           port: console0
-      NetworkPowerDriver:
-        delay: 3.0
-      # SiSPMPowerDriver:
+      ManualPowerDriver: {}           # kao asks you to power cycle the board
+      # NetworkPowerDriver:
       #   delay: 3.0
-      # ManualPowerDriver: {}
-      HTTPProviderDriver: {}
+      ZynqMPJTAGBootDriver: {}
       UBootDriver:
         prompt: "ZynqMP> "
         autoboot: "Hit any key to stop autoboot"
         interrupt: "\n"
         login_timeout: 60
     options:
-      uboot_wget: legacy
+      tools: [xsdb]
+      connect:
+        console0: "plug the board's micro-USB J164 into this machine and power the board"
+        jtag: "plug the board's micro-USB J164 into this machine and power the board"
+# tools:
+#   xsdb: /opt/xilinx/Vivado/2023.1/bin/xsdb
