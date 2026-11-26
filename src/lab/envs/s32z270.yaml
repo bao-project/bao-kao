@@ -3,10 +3,8 @@
 # Connect:
 #   1. the Lauterbach debugger to the board's JTAG connector (J129) and, by
 #      USB, to this machine; power it;
-#   2. micro-USB J119 (Bao's console) to this machine;
-#   3. a USB-to-TTL adapter (the guests' console) on J37 pin 8 (TX), J37
-#      pin 11 (RX) and J61 pin 2 (GND), to this machine;
-#   4. the board's supply.
+#   2. micro-USB J119 (console) to this machine;
+#   3. the board's supply.
 #
 # Software:
 #   1. pip install -r requirements.txt (labgrid, labgrid-bao-boards);
@@ -33,11 +31,6 @@ targets:
           match:
             ID_VENDOR_ID: "0403"        # the board's own FTDI; any other FTDI adapter matches too
           speed: 115200
-      - USBSerialPort:
-          name: console1
-          match:
-            ID_VENDOR_ID: "1a86"        # a CH340 adapter; put your adapter's vendor here
-          speed: 115200
       - USBFlashableDevice:
           name: debugger
           match:
@@ -47,32 +40,24 @@ targets:
       #     host: http://192.168.1.20
       #     index: 0
     drivers:
-      - SerialDriver:                 # Bao's console
-          name: console0
-          bindings:
-            port: console0
-      - SerialDriver:                 # the guests' console
-          name: console1
-          bindings:
-            port: console1
-      - ManualPowerDriver: {}         # kao asks you to power cycle the board
-      # - NetworkPowerDriver:
-      #     delay: 3.0
-      - Trace32Driver:
-          executable: t32marm
-          sys: /opt/t32
-          go: false                     # kao's script starts the target itself
-      - LoaderStrategy:
-          bindings:
-            console: console0
-          # seconds from power-on until the debugger answers, when it is powered
-          # from the same socket as the board
-          settle: 25
+      SerialDriver:
+        bindings:
+          port: console0
+      ManualPowerDriver: {}           # kao asks you to power cycle the board
+      # NetworkPowerDriver:
+      #   delay: 3.0
+      Trace32Driver:
+        executable: t32marm
+        sys: /opt/t32
+        go: false                       # kao's script starts the target itself
+      LoaderStrategy:
+        # seconds from power-on until the debugger answers, when it is powered
+        # from the same socket as the board
+        settle: 25
     options:
       tools: [t32marm, t32rem]
       connect:
         console0: "plug the board's micro-USB J119 into this machine"
-        console1: "plug the USB-to-TTL adapter on J37 (pin 8 TX, pin 11 RX) and J61 (pin 2 GND) into this machine"
         debugger: "plug the Lauterbach's USB cable into this machine and power the debugger"
 # tools:
 #   t32marm: /opt/t32/bin/pc_linux64/t32marm
