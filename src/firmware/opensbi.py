@@ -10,6 +10,7 @@ import os
 import shutil
 
 from utils.process import run_command, setup_framework_path, get_print_log  # pylint: disable=import-error
+from utils.cache import SourceTree, Step, file_digest, toolchain_id  # pylint: disable=import-error
 
 setup_framework_path()
 print_log = get_print_log()
@@ -24,21 +25,13 @@ class Opensbi:
         self.git_repo = "https://github.com/bao-project/opensbi.git"
         self.git_rev = "4489876e933d8ba0d8bc6c64bae71e295d45faac"
 
-        os.makedirs(self.src_dir, exist_ok=True)
-
         self.platform_map = {
             "qemu-riscv64-virt": "generic",
         }
 
     def fetch_sources(self):
-        """Clone the OpenSBI sources if they are not already present."""
-        if not os.listdir(self.src_dir):
-            print_log("INFO", "Cloning OpenSBI...", tab_level=2)
-            run_command(["git", "clone", self.git_repo, self.src_dir])
-            run_command(["git", "checkout", self.git_rev], cwd=self.src_dir)
-            return
-
-        print_log("INFO", "OpenSBI source already exists", tab_level=2)
+        """Have the OpenSBI tree at the configured revision."""
+        return SourceTree(self.src_dir, self.git_repo, self.git_rev).ensure()
 
     def build(self, platform, payload_bin, toolchain, fdt_addr="0x80100000"):
         """Build OpenSBI for the selected platform and payload."""
@@ -49,7 +42,19 @@ class Opensbi:
         env = os.environ.copy()
         env["CROSS_COMPILE"] = toolchain
 
-        self.fetch_sources()
+        tree = self.fetch_sources()
+        fw_elf = os.path.join(
+            self.src_dir, "build", "platform", opensbi_platform, "firmware", "fw_payload.elf"
+        )
+        step = Step(
+            self.src_dir + ".build",
+            [tree.state(), platform, file_digest(payload_bin), fdt_addr, toolchain_id(toolchain)],
+            [fw_elf],
+        )
+        if step.fresh():
+            print_log("INFO", f"OpenSBI for {platform} is up to date.", tab_level=2)
+            return fw_elf
+        step.stale()
 
         print_log("INFO", f"Building OpenSBI for {platform}...", tab_level=2)
         run_command(
@@ -65,12 +70,9 @@ class Opensbi:
             env=env,
         )
 
-        fw_elf = os.path.join(
-            self.src_dir, "build", "platform", opensbi_platform, "firmware", "fw_payload.elf"
-        )
-
         if not os.path.isfile(fw_elf):
             raise FileNotFoundError(f"Expected OpenSBI firmware not found: {fw_elf}")
+        step.done()
 
         print_log("INFO", f"OpenSBI built successfully for {platform}.", tab_level=2)
         return fw_elf

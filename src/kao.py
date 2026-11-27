@@ -48,6 +48,7 @@ WRKDIR_MARKER = ".kao-wrkdir"
 # Bao Kao Framework imports
 CLI = getattr(importlib.import_module("inputs"), "CLI")
 constants_module = importlib.import_module("constants")
+cache_module = importlib.import_module("utils.cache")
 print_log = getattr(constants_module, "print_log")
 set_log_level = getattr(importlib.import_module("constants"), "set_log_level")
 bao = getattr(importlib.import_module("hypervisor.bao.bao"), "bao")
@@ -533,14 +534,16 @@ class TestFramework:
                 f"Refusing to clean unmarked working directory: {self.wrkdir}"
             )
 
-        guest_build_path = os.path.join(self.wrkdir, "guests")
-        if os.path.exists(guest_build_path):
-            print_log(
-                "INFO",
-                f"Removing guest build artifacts at: {guest_build_path}",
-                tab_level=1,
-            )
-            shutil.rmtree(guest_build_path)
+        # what is built for one run; the fetched guest sources (guests/src) stay
+        for name in ("build", "kao"):
+            guest_build_path = os.path.join(self.wrkdir, "guests", name)
+            if os.path.exists(guest_build_path):
+                print_log(
+                    "INFO",
+                    f"Removing guest build artifacts at: {guest_build_path}",
+                    tab_level=1,
+                )
+                shutil.rmtree(guest_build_path)
         hypervisor_path = os.path.join(self.wrkdir, "hypervisor")
         if os.path.exists(hypervisor_path):
             print_log(
@@ -730,6 +733,7 @@ def main():
 
     print_log("INFO", "Reading TF configuration ...", tab_level=0)
     kao_runner.parse_args()
+    cache_module.REBUILD = bool(kao_runner.cli_args.rebuild)
     print_log("INFO", "Runtime TF configuration built.", tab_level=0)
 
     requested_platform = kao_runner.runtime_config["platform"]

@@ -18,6 +18,7 @@ if SRC_DIR not in sys.path:
     sys.path.append(SRC_DIR)
 
 from utils.process import run_cmd  # pylint: disable=wrong-import-position,import-error
+from utils.cache import SourceTree  # pylint: disable=wrong-import-position,import-error
 from utils.codegen import (  # pylint: disable=wrong-import-position,import-error
     parse_discovery,
     write_all_source,
@@ -43,7 +44,7 @@ class Baremetal:  # pylint: disable=too-many-instance-attributes
         self.wrkdir = wrkdir
         self.guest_name = "baremetal"
 
-        self.srcs_dir = os.path.join(wrkdir, "guests", self.guest_name)
+        self.srcs_dir = os.path.join(wrkdir, "guests", "src", self.guest_name)
         self.kao_dir = kao_dir
         self.tests_srcs = os.path.abspath(tests_srcs)
         self.bin_dir = os.path.join(wrkdir, "guests", "build")
@@ -59,34 +60,17 @@ class Baremetal:  # pylint: disable=too-many-instance-attributes
         self.local_repo_path = local_repo_path
         self.make_cmd = None
 
-        os.makedirs(self.srcs_dir, exist_ok=True)
         os.makedirs(self.bin_dir, exist_ok=True)
 
     def fetch_sources(self):
-        """Clone the baremetal guest repository if it is not already present."""
-        git_dir = os.path.join(self.srcs_dir, ".git")
-        if os.path.exists(git_dir):
-            print_log("INFO", "Guest sources already present.", tab_level=2)
-            return self.srcs_dir
-
-        print_log("INFO", "Fetching baremetal guest sources...", tab_level=2)
-
+        """Have the guest sources: kept between runs, fetched again when the revision changes."""
         if self.use_local_repo:
             print_log("INFO", f"Using local repo: {self.local_repo_path}", tab_level=2)
-            shutil.copytree(
-                self.local_repo_path,
-                self.srcs_dir,
-                symlinks=True,
-                dirs_exist_ok=True,
-            )
+            shutil.rmtree(self.srcs_dir, ignore_errors=True)
+            shutil.copytree(self.local_repo_path, self.srcs_dir, symlinks=True)
             return self.srcs_dir
 
-        run_cmd(["git", "clone", self.git_url, self.srcs_dir])
-        run_cmd(["git", "checkout", self.git_rev], cwd=self.srcs_dir)
-        run_cmd(
-            ["git", "submodule", "update", "--init", "--recursive"],
-            cwd=self.srcs_dir,
-        )
+        SourceTree(self.srcs_dir, self.git_url, self.git_rev, submodules=True).ensure()
         return self.srcs_dir
 
     def clean(self):

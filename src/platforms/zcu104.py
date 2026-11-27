@@ -24,6 +24,8 @@ for _p in (
 aarch64_none_elf = getattr(importlib.import_module("aarch64_none_elf"), "aarch64_none_elf")
 generic_platform = getattr(importlib.import_module("generic_platform"), "generic_platform")
 uboot = getattr(importlib.import_module("uboot"), "uboot")
+_cache = importlib.import_module("utils.cache")
+print_log = getattr(importlib.import_module("constants"), "print_log")
 
 TIMER_FREQ = 100_000_000  # Hz
 CPU_FREQ = 1_200_000_000  # Hz
@@ -51,7 +53,8 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         self.cpu_freq = CPU_FREQ
         self.timer_freq = TIMER_FREQ
         self.platform_name = "zcu104"
-        self.firmware_image = f"{self.firmware_dir}/prebuilt_firmware/zcu104-zynqmp/BOOT.bin"
+        self.boot_dir = f"{self.firmware_dir}/zcu104"
+        self.firmware_image = f"{self.boot_dir}/BOOT.bin"
         self.load_addr = "0x200000"
 
         os.makedirs(self.firmware_dir, exist_ok=True)
@@ -74,21 +77,25 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
         uboot_bin = uboot_instance.build("zcu104", self.toolchain)
         uboot_elf = uboot_bin.replace(".bin", ".elf")
 
-        clone_cmd = [
-            "git", "clone",
-            "--branch", self.prebuilt_firmware_version,
+        prebuilt = _cache.SourceTree(
+            f"{self.firmware_dir}/prebuilt_firmware-{self.prebuilt_firmware_version}",
             self.prebuilt_firmware,
-            f"{self.firmware_dir}/prebuilt_firmware",
-        ]
+            self.prebuilt_firmware_version,
+        ).ensure()
+        step = _cache.Step(
+            self.boot_dir + ".build",
+            [prebuilt.state(), _cache.file_digest(uboot_elf)],
+            [self.firmware_image],
+        )
+        if step.fresh():
+            print_log("INFO", "BOOT.bin is up to date.", tab_level=2)
+            return
+        step.stale()
 
-        prebuilt_dir = f"{self.firmware_dir}/prebuilt_firmware"
-        if os.path.exists(prebuilt_dir):
-            shutil.rmtree(prebuilt_dir)
-
-        super().run_command(clone_cmd, cwd=self.firmware_dir, log_tab_level=2).wait()
-
-        boot_bin_path = f"{self.firmware_dir}/prebuilt_firmware/zcu104-zynqmp"
-        shutil.copy(uboot_elf, os.path.join(boot_bin_path, "u-boot.elf"))
+        # assembled outside the fetched tree, whose u-boot.elf is replaced
+        shutil.rmtree(self.boot_dir, ignore_errors=True)
+        shutil.copytree(os.path.join(prebuilt.path, "zcu104-zynqmp"), self.boot_dir)
+        shutil.copy(uboot_elf, os.path.join(self.boot_dir, "u-boot.elf"))
 
         bootgen_cmd = [
             "bootgen",
@@ -97,7 +104,11 @@ class zcu104(generic_platform):  # pylint: disable=invalid-name,too-many-instanc
             "-w",
             "-o", self.firmware_image,
         ]
-        super().run_command(bootgen_cmd, cwd=boot_bin_path, log_tab_level=2).wait()
+        bootgen = super().run_command(bootgen_cmd, cwd=self.boot_dir, log_tab_level=2)
+        _, errors = bootgen.communicate()
+        if bootgen.returncode != 0:
+            raise RuntimeError(f"bootgen failed:\n{errors.strip()}")
+        step.done()
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
         """Boot the board into run_bin; the firmware is for boards loaded over JTAG."""

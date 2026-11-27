@@ -23,6 +23,7 @@ for _p in (
 riscv64_unknown_elf = getattr(importlib.import_module("riscv64_unknown_elf"), "riscv64_unknown_elf")
 generic_platform = getattr(importlib.import_module("generic_platform"), "generic_platform")
 print_log = getattr(importlib.import_module("constants"), "print_log")
+_cache = importlib.import_module("utils.cache")
 
 TIMER_FREQ = 24_000_000  # Hz
 CPU_FREQ = 2_400_000_000  # Hz
@@ -82,24 +83,33 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
             raise RuntimeError(f"{' '.join(command)} failed:\n{result.stderr[-2000:]}")
 
     def _clone(self, repo, name):
-        path = os.path.join(self.srcs_dir, name)
-        if not os.path.isdir(os.path.join(path, ".git")):
-            os.makedirs(self.srcs_dir, exist_ok=True)
-            self._run(["git", "clone", "--depth", "1", "--branch", self.firmware_version, repo, path], self.srcs_dir)
-        return path
+        return _cache.SourceTree(os.path.join(self.srcs_dir, name), repo, self.firmware_version).ensure()
 
     def build_firmware(self, _run_bin=None, _interrupt_flags=None):
         """Build SpacemiT's OpenSBI and U-Boot and the environment that boots the card's script."""
-        if all(os.path.isfile(os.path.join(self.firmware_dir, name)) for name in FIRMWARE):
+        opensbi_tree = self._clone(self.opensbi_repo, "opensbi")
+        uboot_tree = self._clone(self.uboot_repo, "u-boot")
+        opensbi, uboot = opensbi_tree.path, uboot_tree.path
+        scripts = [os.path.join(CUR_DIR, "k3_com260", name) for name in ("boot.cmd", "boot_scr.its")]
+        step = _cache.Step(
+            os.path.join(self.firmware_dir, ".build"),
+            [
+                opensbi_tree.state(), uboot_tree.state(), BOOTCMD,
+                _cache.toolchain_id(self.firmware_toolchain_prefix),
+                [_cache.file_digest(script) for script in scripts],
+            ],
+            [os.path.join(self.firmware_dir, name) for name in FIRMWARE],
+        )
+        if step.fresh():
+            print_log("INFO", "K3 firmware is up to date.", tab_level=2)
             return
+        step.stale()
         cross = f"CROSS_COMPILE={self.firmware_toolchain_prefix}"
         jobs = f"-j{os.cpu_count()}"
 
-        opensbi = self._clone(self.opensbi_repo, "opensbi")
         self._run(["make", "PLATFORM=generic", "PLATFORM_DEFCONFIG=k3_defconfig", cross, jobs], opensbi)
         shutil.copy(os.path.join(opensbi, "build/platform/generic/firmware/fw_dynamic.itb"), self.firmware_dir)
 
-        uboot = self._clone(self.uboot_repo, "u-boot")
         self._run(["make", "ARCH=riscv", cross, "k3_defconfig"], uboot)
         # where SPL stages each FIT before unpacking it: the vendor default,
         # 0x140000000, is where the payload is loaded
@@ -129,6 +139,7 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         for name in ("boot.cmd", "boot_scr.its"):
             shutil.copy(os.path.join(CUR_DIR, "k3_com260", name), self.firmware_dir)
         self._run([self._mkimage(), "-f", "boot_scr.its", "boot.scr"], self.firmware_dir)
+        step.done()
 
     def _mkimage(self):
         built = os.path.join(self.srcs_dir, "u-boot", "tools", "mkimage")

@@ -34,8 +34,26 @@ results only, 1 one line per test with failure details and kao's main steps,
 filtering: `tf` shows the test output, `full` the whole serial log including
 the `[KAO-C]` protocol lines),
 `--tests-root`, `--tests-src`, `--envs`, `--plat-virt-args`,
-`--no-firmware-build`, `--no-toolchain-build`, `--wrkdir`.
+`--no-firmware-build`, `--no-toolchain-build`, `--rebuild`, `--wrkdir`.
 Run with `-h` for the full list.
+
+## What kao keeps between runs
+
+The working directory holds what kao fetches (firmware sources, the test
+guest) and the firmware it builds from them. A second run fetches and
+builds only what changed:
+
+1. A source tree is fetched once, at the revision kao pins, and patched
+   once. It is fetched again when kao's revision or patches change, and a
+   branch kao follows is checked for new commits when the network is there.
+2. Firmware is built again when its sources, kao's configuration for it,
+   the compiler or an image it embeds changed. `--rebuild` forces it.
+3. You may edit a fetched tree, to debug the firmware or the guest: kao
+   builds with your edits and says which tree has them. It never discards
+   them. When it needs another revision in an edited tree, it stops and
+   names the tree, and you move the edits away or remove the directory.
+4. The test guest and the hypervisor are built on every run. With your own
+   hypervisor tree that build is incremental.
 
 ## Driving kao from a project
 

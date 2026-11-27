@@ -227,7 +227,17 @@ class CLI(InputProvider):
         parser.add_argument(
             "--no-firmware-build",
             action="store_true",
-            help="Skips firmware build phase, assuming pre-built firmware is available",
+            help=(
+                "Skips the firmware phase altogether, assuming the firmware is there.\n"
+                "Not needed to save time: firmware that is up to date is not built again"
+            ),
+            default=False,
+        )
+
+        parser.add_argument(
+            "--rebuild",
+            action="store_true",
+            help="Build the firmware again even when nothing it is made of changed",
             default=False,
         )
 

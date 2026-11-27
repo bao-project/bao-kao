@@ -7,9 +7,9 @@ U-Boot firmware download, build, and configuration helpers.
 from __future__ import annotations
 
 import os
-import shutil
 
 from utils.process import run_command, setup_framework_path, get_print_log  # pylint: disable=import-error
+from utils.cache import SourceTree, Step, file_digest, toolchain_id  # pylint: disable=import-error
 
 CUR_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -34,23 +34,15 @@ class Uboot:
             "zcu104": "xilinx_zynqmp_virt_defconfig",
         }
 
-    def fetch_sources(self, patch=None):
-        """Clone the U-Boot sources, and patch them, if they are not already present."""
-        if os.path.isdir(self.src_dir):
-            print_log("INFO", "U-Boot source already exists", tab_level=2)
-            return
-
-        # under another name until it is patched: a tree that exists is a tree ready to build
-        staging = self.src_dir + ".part"
-        shutil.rmtree(staging, ignore_errors=True)
-        print_log("INFO", f"Cloning U-Boot {self.uboot_version}...", tab_level=2)
-        run_command(
-            ["git", "clone", "--depth", "1", "--branch", self.uboot_version, self.git_repo, staging]
-        )
-        if patch:
-            print_log("INFO", f"Applying U-Boot patch: {patch}", tab_level=2)
-            run_command(["git", "apply", patch], cwd=staging)
-        os.rename(staging, self.src_dir)
+    def fetch_sources(self, platform=None):
+        """Have the U-Boot tree for the platform; a patched tree is that platform's own."""
+        patch = os.path.join(CUR_DIR, "patches", platform or "", "u-boot.patch")
+        patches = [patch] if os.path.isfile(patch) else []
+        if patches:
+            self.src_dir = os.path.join(
+                self.firmware_dir, f"uboot-{self.uboot_version}-{platform}"
+            )
+        return SourceTree(self.src_dir, self.git_repo, self.uboot_version, patches).ensure()
 
     def build(self, platform, toolchain):
         """Build U-Boot for the selected platform."""
@@ -61,18 +53,22 @@ class Uboot:
         env = os.environ.copy()
         env["CROSS_COMPILE"] = toolchain
 
-        # a patched tree is that platform's own
-        patch_path = os.path.join(CUR_DIR, "patches", platform, "u-boot.patch")
-        if os.path.isfile(patch_path):
-            self.src_dir = os.path.join(self.firmware_dir, f"uboot-{self.uboot_version}-{platform}")
-            self.fetch_sources(patch_path)
-        else:
-            self.fetch_sources()
+        tree = self.fetch_sources(platform)
+        frag_base = os.path.join(CUR_DIR, "configs", f"{platform}.cfg")
+        uboot_bin = os.path.join(self.src_dir, "u-boot.bin")
+        step = Step(
+            self.src_dir + ".build",
+            [tree.state(), platform, defconfig, file_digest(frag_base), toolchain_id(toolchain)],
+            [uboot_bin],
+        )
+        if step.fresh():
+            print_log("INFO", f"U-Boot for {platform} is up to date.", tab_level=2)
+            return uboot_bin
+        step.stale()
 
         print_log("INFO", f"Applying defconfig for {platform}: {defconfig}", tab_level=2)
         run_command(["make", defconfig], cwd=self.src_dir, env=env)
 
-        frag_base = os.path.join(CUR_DIR, "configs", f"{platform}.cfg")
         frag_list = [frag_base] if os.path.isfile(frag_base) else []
 
         if frag_list:
@@ -87,8 +83,9 @@ class Uboot:
         print_log("INFO", f"Building U-Boot for platform {platform}...", tab_level=2)
         run_command(["make", f"-j{os.cpu_count()}"], cwd=self.src_dir, env=env)
 
+        step.done()
         print_log("INFO", f"U-Boot built successfully for {platform}.", tab_level=2)
-        return os.path.join(self.src_dir, "u-boot.bin")
+        return uboot_bin
 
 
 uboot = Uboot  # pylint: disable=invalid-name

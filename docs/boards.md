@@ -121,7 +121,7 @@ bao-labgrid-boards, as the loader: after the power cycle it runs `xsdb` to
 put the PMU firmware, the FSBL, TF-A and U-Boot into RAM together with the
 run image, then kao stops U-Boot at its prompt and jumps to the image. The
 firmware is the set kao builds under
-`wrkdir/platforms/firmware/prebuilt_firmware/zcu104-zynqmp`. `xsdb` (Vivado,
+`wrkdir/platforms/firmware/zcu104`. `xsdb` (Vivado,
 Vitis or Vivado Lab) must be in `PATH`, or named under `tools` in the
 environment file.
 
@@ -140,7 +140,7 @@ fill in this machine's address, serve the provider directory on port 80
 LG_ENV=~/lab/zcu104-net.yaml make tests PLATFORM=zcu104
 ```
 
-kao builds BOOT.bin under `wrkdir/platforms/firmware/prebuilt_firmware/`;
+kao builds BOOT.bin under `wrkdir/platforms/firmware/zcu104/`;
 the SD card is not reachable from kao, so copy that BOOT.bin to the card's
 boot partition once. Every run then power cycles the board, stops U-Boot at
 its prompt, `dhcp` + `wget` the run image to 0x200000 and jumps to it.
