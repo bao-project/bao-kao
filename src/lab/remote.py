@@ -21,6 +21,9 @@ The lab is described once per machine in ~/.config/kao/lab.yaml
       Trace32Driver:
         sys: /opt/t32
 
+A board's own tags t32_exe, t32_sys, t32_port and t32_node come before
+these: a lab with more than one TRACE32 says per board which one it is.
+
 A board is held as <host>/<user>, the same holder as when it is reserved
 from a shell on the lab itself.
 """
@@ -108,6 +111,28 @@ def boards(platforms):
         raise RuntimeError(f"cannot reach the lab: {reason}")
     places = [line.split() for line in result.stdout.splitlines()]
     return [place[0] for place in places if len(place) == 2 and place[1] in platforms]
+
+
+PLACE_TAGS = """
+import sys
+from labgrid.remote.client import start_session
+session = start_session(sys.argv[1], extra={})
+for key, value in sorted(session.places[sys.argv[2]].tags.items()):
+    print(key, value)
+"""
+
+
+def tags(place):
+    """The tags of a place, such as the lab's settings for that one board."""
+    result = subprocess.run(
+        [sys.executable, "-c", PLACE_TAGS, os.environ["LG_COORDINATOR"], place],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        reason = (result.stderr.strip().splitlines() or ["no answer"])[-1]
+        raise RuntimeError(f"cannot read the tags of {place}: {reason}")
+    pairs = (line.split(None, 1) for line in result.stdout.splitlines())
+    return {pair[0]: pair[1] for pair in pairs if len(pair) == 2}
 
 
 def _client(place, command):

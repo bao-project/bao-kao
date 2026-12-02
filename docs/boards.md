@@ -94,7 +94,11 @@ loads the file with three things replaced:
    run on its server, from its `PATH`. Where the lab keeps them elsewhere,
    `tools` and `drivers` in `~/.config/kao/lab.yaml` give the paths and the
    driver settings that hold there, for example
-   `drivers: {Trace32Driver: {sys: /opt/tools/t32}}`.
+   `drivers: {Trace32Driver: {sys: /opt/tools/t32}}`. A lab with more than
+   one TRACE32 installation or debugger says which one a board uses in
+   the tags of its place (`t32_exe`, `t32_sys`, `t32_port`, `t32_node`);
+   kao takes the driver's settings and the tool paths from them, before
+   the file's.
 
 The other `drivers`, and so everything kao does, stay as they are. A file
 that names a `RemotePlace` itself is used unchanged, for a lab that needs
