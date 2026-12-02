@@ -39,13 +39,36 @@ def check_bao_boards():
         )
 
 
-def lab_environment(env_path, place, lab=None):
+def trace32_settings(tags):
+    """A board's own TRACE32, from the tags the lab put on its place.
+
+    A lab with several TRACE32 installations or debuggers tags each such
+    board with t32_exe, t32_sys, t32_port and t32_node. Returns the
+    Trace32Driver arguments and the tool paths they stand for.
+    """
+    driver, tools = {}, {}
+    exe, system = tags.get("t32_exe"), tags.get("t32_sys")
+    if exe:
+        driver["executable"] = exe
+    if system:
+        driver["sys"] = system
+    if tags.get("t32_port"):
+        driver["port"] = int(tags["t32_port"])
+    if tags.get("t32_node"):
+        driver["node"] = tags["t32_node"]
+    if exe and system:
+        tools = {name: f"{system}/bin/pc_linux64/{name}" for name in (exe, "t32rem")}
+    return driver, tools
+
+
+def lab_environment(env_path, place, lab=None, tags=None):
     """The environment file with a lab board in place of this machine's devices.
 
     Returns the path of a rewritten copy: the resources become the lab's
     place, a manual power switch becomes the lab's socket, and the tool
-    paths and driver settings of this machine give way to the lab's own, from
-    its description (lab). A file that names a place itself is left alone.
+    paths and driver settings of this machine give way to the lab's own:
+    those of its description (lab), then those of the board itself (tags,
+    the place's). A file that names a place itself is left alone.
     """
     lab = lab or {}
     import yaml  # pylint: disable=import-outside-toplevel
@@ -64,7 +87,12 @@ def lab_environment(env_path, place, lab=None):
     drivers = target.get("drivers") or {}
     # a list when a driver appears twice, such as two consoles
     entries = drivers if isinstance(drivers, list) else [{name: args} for name, args in drivers.items()]
-    settings = lab.get("drivers") or {}
+    settings = dict(lab.get("drivers") or {})
+    tools = dict(lab.get("tools") or {})
+    trace32, trace32_tools = trace32_settings(tags or {})
+    if trace32:
+        settings["Trace32Driver"] = {**settings.get("Trace32Driver", {}), **trace32}
+        tools.update(trace32_tools)
     rewritten = []
     for entry in entries:
         (name, args), = entry.items()
@@ -73,8 +101,8 @@ def lab_environment(env_path, place, lab=None):
         rewritten.append({name: {**(args or {}), **settings.get(name, {})}})
     target["drivers"] = rewritten
     config.pop("tools", None)
-    if lab.get("tools"):
-        config["tools"] = lab["tools"]
+    if tools:
+        config["tools"] = tools
     with tempfile.NamedTemporaryFile(
         "w", prefix=f"kao-{place}-", suffix=".yaml", delete=False, encoding="utf-8"
     ) as copy:
@@ -155,7 +183,9 @@ class LabgridSession:
         env_path = self.env_path
         if self.acquired:
             from lab import remote  # pylint: disable=import-outside-toplevel
-            env_path = lab_environment(self.env_path, self.acquired, remote.lab_config())
+            env_path = lab_environment(
+                self.env_path, self.acquired, remote.lab_config(), remote.tags(self.acquired)
+            )
             self._copy = env_path if env_path != self.env_path else None
         try:
             self.env = Environment(config_file=env_path)
