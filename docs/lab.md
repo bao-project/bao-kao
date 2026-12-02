@@ -47,6 +47,10 @@ from a shell on the lab.
 
 What the lab must provide for kao: a place per board tagged
 `board=<platform>`, the console named `console0`, and the JTAG cable,
-debugger or emulator exported as a `USBFlashableDevice`. Without
+debugger or emulator exported as a `USBFlashableDevice`. A board loaded
+through TRACE32 that does not use the lab's only installation carries the
+tags `t32_exe`, `t32_sys`, `t32_port` and `t32_node` (the PowerView
+executable, its system directory, the Remote API port and the debugger's
+name). Without
 `~/.config/kao/lab.yaml`, labgrid's own `LG_COORDINATOR` and `LG_PROXY` are
 used.
