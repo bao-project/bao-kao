@@ -10,7 +10,6 @@ import subprocess
 import sys
 
 cur_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.abspath(os.path.join(cur_dir, "../firmware")))
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../toolchains")))
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../")))
 
