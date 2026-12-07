@@ -13,7 +13,7 @@ import subprocess
 # pylint: disable=duplicate-code
 import sys
 # pylint: disable=duplicate-code
-import telnetlib
+import time
 
 CUR_DIR = os.path.dirname(os.path.abspath(__file__))
 if os.path.abspath(os.path.join(CUR_DIR, "../")) not in sys.path:
@@ -21,6 +21,12 @@ if os.path.abspath(os.path.join(CUR_DIR, "../")) not in sys.path:
 
 # pylint: disable=duplicate-code
 from constants import print_log  # pylint: disable=wrong-import-position
+
+# Telnet protocol bytes (RFC 854): the FVP terminals speak telnet.
+TELNET_IAC = 255
+TELNET_SB = 250
+TELNET_SE = 240
+TELNET_WILL, TELNET_WONT, TELNET_DO, TELNET_DONT = 251, 252, 253, 254
 
 
 class FvpTerminalPort:
@@ -44,7 +50,46 @@ class FvpTerminalPort:
         self.port = int(port)
         self.timeout = timeout
         self.name = f"tcp://{host}:{port}"
-        self.telnet_client = telnetlib.Telnet(host, int(port), timeout)
+        self.sock = socket.create_connection((host, int(port)), timeout)
+        self.received = b""
+        self.unparsed = b""
+
+    def _strip_telnet(self, data):
+        """
+        Take the telnet commands out of received bytes, refusing every option
+        the other side offers or asks for.
+
+        A command cut short by the end of the data is kept for the next call.
+        """
+        data = self.unparsed + data
+        text = bytearray()
+        i = 0
+        while i < len(data):
+            if data[i] != TELNET_IAC:
+                text.append(data[i])
+                i += 1
+                continue
+            if i + 1 >= len(data):
+                break
+            command = data[i + 1]
+            if command == TELNET_IAC:
+                text.append(TELNET_IAC)
+                i += 2
+            elif command == TELNET_SB:
+                end = data.find(bytes([TELNET_IAC, TELNET_SE]), i + 2)
+                if end < 0:
+                    break
+                i = end + 2
+            elif command in (TELNET_WILL, TELNET_WONT, TELNET_DO, TELNET_DONT):
+                if i + 2 >= len(data):
+                    break
+                refusal = TELNET_DONT if command in (TELNET_WILL, TELNET_WONT) else TELNET_WONT
+                self.sock.sendall(bytes([TELNET_IAC, refusal, data[i + 2]]))
+                i += 3
+            else:
+                i += 2
+        self.unparsed = data[i:]
+        return bytes(text)
 
     def readline(self):
         """
@@ -53,12 +98,21 @@ class FvpTerminalPort:
         Returns:
             bytes: Received line data, or an empty byte string on timeout/EOF.
         """
-        try:
-            return self.telnet_client.read_until(b"\n", self.timeout)
-        except EOFError:
-            return b""
-        except socket.timeout:
-            return b""
+        deadline = time.monotonic() + self.timeout
+        while b"\n" not in self.received:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self.sock.settimeout(remaining)
+            try:
+                data = self.sock.recv(4096)
+            except socket.timeout:
+                break
+            if not data:
+                break
+            self.received += self._strip_telnet(data)
+        line, newline, self.received = self.received.partition(b"\n")
+        return line + newline
 
     def write(self, data):
         """
@@ -67,11 +121,11 @@ class FvpTerminalPort:
         Args:
             data (bytes): Data to send.
         """
-        self.telnet_client.write(data)
+        self.sock.sendall(data.replace(bytes([TELNET_IAC]), bytes([TELNET_IAC, TELNET_IAC])))
 
     def close(self):
         """Close the terminal connection."""
-        self.telnet_client.close()
+        self.sock.close()
 
 
 class generic_platform:  # pylint: disable=invalid-name,too-few-public-methods
