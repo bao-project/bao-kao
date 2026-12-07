@@ -78,4 +78,5 @@ class s32z270(generic_platform):  # pylint: disable=invalid-name,too-many-instan
             shutil.copy(run_bin.replace(".bin", ".elf"), run_img)
             images.append(run_img)
         images += guest_elfs(guests_bins)
-        session.boot([(os.path.join(CUR_DIR, "s32z270", "t32.cmm"), None)] + [(image, None) for image in images])
+        script = os.path.join(CUR_DIR, "s32z270", "t32.cmm")
+        session.boot([(script, None)] + [(image, None) for image in images])

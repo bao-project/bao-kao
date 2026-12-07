@@ -4,12 +4,11 @@ SPDX-License-Identifier: Apache-2.0
 Platform support for the SpacemiT K3 CoM260.
 """
 
-# pylint: disable=duplicate-code
-import importlib
 import os
+import sys
+import importlib
 import shutil
 import subprocess
-import sys
 
 CUR_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -28,7 +27,9 @@ TIMER_FREQ = 24_000_000  # Hz
 CPU_FREQ = 2_400_000_000  # Hz
 
 # what the board's boot ROM, FSBL and U-Boot need on the card, next to the payload
-FIRMWARE = ("u-boot-env.bin", "bootinfo_block.bin", "FSBL.bin", "fw_dynamic.itb", "u-boot.itb", "boot.scr")
+FIRMWARE = (
+    "u-boot-env.bin", "bootinfo_block.bin", "FSBL.bin", "fw_dynamic.itb", "u-boot.itb", "boot.scr"
+)
 BOOTCMD = (
     "bootcmd=mmc dev 0; if part number mmc 0 bootfs bootpart && "
     "load mmc 0:${bootpart} 0x140000000 boot.scr; then source 0x140000000; else run autoboot; fi"
@@ -54,13 +55,13 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         self.firmware_version = "k3-br-v1.0.0"
         # OpenSBI and U-Boot want a Linux toolchain, from PATH
         self.firmware_toolchain_prefix = "riscv64-unknown-linux-gnu-"
-        self.toolchain = f"{wrkdir}/toolchains/riscv64-unknown-elf"
-        self.toolchain_prefix = "riscv64-unknown-elf-"
+        self.platform_name = "k3-com260"
         self.architecture = "riscv64"
-        self.irq_flags = {}
         self.cpu_freq = CPU_FREQ
         self.timer_freq = TIMER_FREQ
-        self.platform_name = "k3-com260"
+        self.toolchain = f"{wrkdir}/toolchains/riscv64-unknown-elf"
+        self.toolchain_prefix = "riscv64-unknown-elf-"
+        self.irq_flags = {}
 
         os.makedirs(self.firmware_dir, exist_ok=True)
 
@@ -73,10 +74,12 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         host_architecture = subprocess.check_output(["uname", "-m"], text=True).strip()
         self.toolchain = riscv64_unknown_elf(self.toolchain, host_architecture).install()
 
-    def _run(self, command, cwd):
+    @staticmethod
+    def _run(command, cwd):
         print_log("INFO", f"Running command: {' '.join(command)}", tab_level=2)
         result = subprocess.run(
-            command, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=False
+            command, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+            check=False,
         )
         if result.returncode != 0:
             raise RuntimeError(f"{' '.join(command)} failed:\n{result.stderr[-2000:]}")
@@ -85,7 +88,10 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         path = os.path.join(self.srcs_dir, name)
         if not os.path.isdir(os.path.join(path, ".git")):
             os.makedirs(self.srcs_dir, exist_ok=True)
-            self._run(["git", "clone", "--depth", "1", "--branch", self.firmware_version, repo, path], self.srcs_dir)
+            self._run(
+                ["git", "clone", "--depth", "1", "--branch", self.firmware_version, repo, path],
+                self.srcs_dir,
+            )
         return path
 
     def build_firmware(self, _run_bin=None, _interrupt_flags=None):
@@ -96,8 +102,13 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         jobs = f"-j{os.cpu_count()}"
 
         opensbi = self._clone(self.opensbi_repo, "opensbi")
-        self._run(["make", "PLATFORM=generic", "PLATFORM_DEFCONFIG=k3_defconfig", cross, jobs], opensbi)
-        shutil.copy(os.path.join(opensbi, "build/platform/generic/firmware/fw_dynamic.itb"), self.firmware_dir)
+        self._run(
+            ["make", "PLATFORM=generic", "PLATFORM_DEFCONFIG=k3_defconfig", cross, jobs], opensbi
+        )
+        shutil.copy(
+            os.path.join(opensbi, "build/platform/generic/firmware/fw_dynamic.itb"),
+            self.firmware_dir,
+        )
 
         uboot = self._clone(self.uboot_repo, "u-boot")
         self._run(["make", "ARCH=riscv", cross, "k3_defconfig"], uboot)
@@ -135,15 +146,20 @@ class k3_com260(generic_platform):  # pylint: disable=invalid-name,too-many-inst
         if os.path.isfile(built):
             return built
         if shutil.which("mkimage") is None:
-            raise RuntimeError("mkimage not found: install u-boot-tools, or let kao build the firmware")
+            raise RuntimeError(
+                "mkimage not found: install u-boot-tools, or let kao build the firmware"
+            )
         return "mkimage"
 
     def lg_boot(self, session, run_bin, _guests_bins=None, _hypervisor=None):
-        """Wrap run_bin in the FIT the card's boot script loads and boot the board from the card."""
-        missing = [name for name in FIRMWARE if not os.path.isfile(os.path.join(self.firmware_dir, name))]
+        """Wrap run_bin in the FIT the card's boot script loads and boot the board from it."""
+        missing = [
+            name for name in FIRMWARE if not os.path.isfile(os.path.join(self.firmware_dir, name))
+        ]
         if missing:
             raise FileNotFoundError(
-                f"{', '.join(missing)} missing in {self.firmware_dir}; run without --no-firmware-build"
+                f"{', '.join(missing)} missing in {self.firmware_dir}; "
+                "run without --no-firmware-build"
             )
         payload = os.path.join(self.firmware_dir, "payload")
         os.makedirs(payload, exist_ok=True)

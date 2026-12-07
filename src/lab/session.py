@@ -61,7 +61,7 @@ def trace32_settings(tags):
     return driver, tools
 
 
-def lab_environment(env_path, place, lab=None, tags=None):
+def lab_environment(env_path, place, lab=None, tags=None):  # pylint: disable=too-many-locals
     """The environment file with a lab board in place of this machine's devices.
 
     Returns the path of a rewritten copy: the resources become the lab's
@@ -86,7 +86,9 @@ def lab_environment(env_path, place, lab=None, tags=None):
     # strategy after what it binds
     drivers = target.get("drivers") or {}
     # a list when a driver appears twice, such as two consoles
-    entries = drivers if isinstance(drivers, list) else [{name: args} for name, args in drivers.items()]
+    entries = drivers
+    if not isinstance(drivers, list):
+        entries = [{name: args} for name, args in drivers.items()]
     settings = dict(lab.get("drivers") or {})
     tools = dict(lab.get("tools") or {})
     trace32, trace32_tools = trace32_settings(tags or {})
@@ -125,7 +127,7 @@ class LabgridConsole:
 
     def readline(self):
         """Return one line, or b"" when nothing arrived within the timeout."""
-        from pexpect import TIMEOUT  # pylint: disable=import-outside-toplevel
+        from pexpect import TIMEOUT  # pylint: disable=import-outside-toplevel,import-error
 
         while b"\n" not in self._buffer:
             try:
@@ -142,12 +144,13 @@ class LabgridConsole:
         """Send bytes to the board."""
         self._console._write(data)  # pylint: disable=protected-access
 
-    def close(self):
+    @staticmethod
+    def close():
         """The driver owns the connection; nothing to close here."""
         return
 
 
-class LabgridSession:
+class LabgridSession:  # pylint: disable=too-many-instance-attributes
     """One labgrid environment and target for the whole kao invocation."""
 
     def __init__(self, env_path, place=None, remote=None):
@@ -232,12 +235,14 @@ class LabgridSession:
 
     def power(self):
         """The board's power driver."""
-        from labgrid.protocol import PowerProtocol  # pylint: disable=import-outside-toplevel
+        # pylint: disable-next=import-outside-toplevel,import-error
+        from labgrid.protocol import PowerProtocol
         return self._driver(PowerProtocol)
 
     def consoles(self):
         """The board's console drivers, opened."""
-        from labgrid.protocol import ConsoleProtocol  # pylint: disable=import-outside-toplevel
+        # pylint: disable-next=import-outside-toplevel,import-error
+        from labgrid.protocol import ConsoleProtocol
         found = [driver for driver in self.target.drivers if isinstance(driver, ConsoleProtocol)]
         for driver in found:
             self.target.activate(driver)

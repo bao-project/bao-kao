@@ -66,7 +66,8 @@ def connect(config):
     os.environ["LG_COORDINATOR"] = str(config["coordinator"])
     if config.get("proxy"):
         os.environ["LG_PROXY"] = str(config["proxy"])
-        from labgrid.util.proxy import proxymanager  # pylint: disable=import-outside-toplevel
+        # pylint: disable-next=import-outside-toplevel,import-error
+        from labgrid.util.proxy import proxymanager
         proxymanager.force_proxy(str(config["proxy"]))
         user, host = identity(config)
         os.environ.setdefault("LG_USERNAME", user)
@@ -173,7 +174,9 @@ def acquire(platforms, place=None, tries=None, wait=None):
                 tab_level=1,
             )
             time.sleep(wait)
-    raise RuntimeError(f"no free board among {', '.join(candidates)} after {tries} tries: {refusal}")
+    raise RuntimeError(
+        f"no free board among {', '.join(candidates)} after {tries} tries: {refusal}"
+    )
 
 
 def release(place):
