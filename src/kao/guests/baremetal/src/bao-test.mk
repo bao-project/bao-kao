@@ -36,7 +36,10 @@ endif
 # put back to whatever it was.
 kao_default_goal:=$(.DEFAULT_GOAL)
 .PHONY: kao-discover
+# Not a pipe: a source that fails to preprocess must fail the discovery, and
+# no marker at all must not.
 kao-discover:
 	@$(cc) $(filter-out -MD -MF $@.d,$(CFLAGS)) -DKAO_DISCOVERY -E -P \
-		$(KAO_GEN_DIR)/kao_all.c | grep '@KAO_' || true
+		$(KAO_GEN_DIR)/kao_all.c -o $(KAO_GEN_DIR)/kao_all.i
+	@grep '@KAO_' $(KAO_GEN_DIR)/kao_all.i || true
 .DEFAULT_GOAL:=$(kao_default_goal)
