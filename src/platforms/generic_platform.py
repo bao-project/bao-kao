@@ -54,7 +54,7 @@ class FvpTerminalPort:
         self.received = b""
         self.unparsed = b""
 
-    def _strip_telnet(self, data):
+    def _strip_telnet(self, data):  # pylint: disable=too-many-branches
         """
         Take the telnet commands out of received bytes, refusing every option
         the other side offers or asks for.
@@ -66,7 +66,8 @@ class FvpTerminalPort:
         i = 0
         while i < len(data):
             if data[i] != TELNET_IAC:
-                text.append(data[i])
+                if data[i] not in (0x00, 0x11):
+                    text.append(data[i])
                 i += 1
                 continue
             if i + 1 >= len(data):
@@ -76,7 +77,16 @@ class FvpTerminalPort:
                 text.append(TELNET_IAC)
                 i += 2
             elif command == TELNET_SB:
-                end = data.find(bytes([TELNET_IAC, TELNET_SE]), i + 2)
+                end = i + 2
+                while True:
+                    end = data.find(bytes([TELNET_IAC]), end)
+                    if end < 0 or end + 1 >= len(data):
+                        end = -1
+                        break
+                    if data[end + 1] == TELNET_SE:
+                        break
+                    end += 2
+
                 if end < 0:
                     break
                 i = end + 2
