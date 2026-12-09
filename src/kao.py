@@ -471,6 +471,7 @@ class TestFramework:
                     log_threads,
                     timeout=platform.boot_timeout,
                 )
+                logger_inst.check_results()
             finally:
                 if proc is not None and proc.poll() is None:
                     try:
@@ -506,6 +507,7 @@ class TestFramework:
             if proc.returncode != 0:
                 err = proc.stderr.read() if proc.stderr else ""
                 raise RuntimeError(f"Command failed: {err}")
+            logger_inst.check_results()
 
         if not serial_ports:
             print("[INFO] No serial ports returned by platform. Skipping logger and cleanup.")

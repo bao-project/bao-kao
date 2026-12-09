@@ -50,6 +50,7 @@ class TestLogger:  # pylint: disable=too-many-instance-attributes
             "event_completed_test": threading.Event(),
         }
         self.test_results = ""
+        self.summary = None
 
     @staticmethod
     def print_message(message, message_type="info"):
@@ -167,6 +168,22 @@ class TestLogger:  # pylint: disable=too-many-instance-attributes
                 f"No test completion received within {timeout} seconds"
             )
 
+    def add_to_summary(self, results):
+        """Add the counts one guest reported to those of the run."""
+        summary = self.summary or {}
+        self.summary = {
+            key: summary.get(key, 0) + value for key, value in results.items()
+        }
+
+    def check_results(self):
+        """Raise unless the tests were reported and none of them failed."""
+        if self.summary is None:
+            raise RuntimeError("The run ended without a test report")
+        if self.summary["FAIL"]:
+            raise RuntimeError(
+                f"{self.summary['FAIL']} of {self.summary.get('TOTAL', '?')} tests failed"
+            )
+
     def listener(
         self,
         ser_port,
@@ -219,6 +236,8 @@ class TestLogger:  # pylint: disable=too-many-instance-attributes
                                 key, value = item.split("#", 1)
                                 results[key] = int(value)
                         self.test_results = results or {"FAIL": 1}
+                        if "FAIL" in results:
+                            self.add_to_summary(results)
                         break
                 else:
                     self.test_results = {"FAIL": 1}
