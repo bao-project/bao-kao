@@ -22,7 +22,7 @@ for _p in (
 # pylint: disable=duplicate-code
 from arm_none_eabi import arm_none_eabi  # pylint: disable=wrong-import-position
 # pylint: disable=duplicate-code
-from generic_platform import generic_platform  # pylint: disable=wrong-import-position
+from generic_platform import generic_platform, guest_elfs  # pylint: disable=wrong-import-position
 
 TIMER_FREQ = 40_000_000  # Hz
 CPU_FREQ = 1_000_000_000  # Hz
@@ -70,51 +70,13 @@ class s32z270(generic_platform):  # pylint: disable=invalid-name,too-many-instan
             interrupt_flags (object | None): Interrupt-related build options.
         """
 
-    @staticmethod
-    def get_serial_ports():
-        """
-        Return the serial ports used by this platform.
-
-        Returns:
-            list[str]: Serial device paths.
-        """
-        return ["/dev/ttyUSB0"]
-
-    def launch_test(
-        self,
-        run_bin,
-        interrupt_flags,
-        guest_bins=None,
-        guest_os="baremetal",
-        hypervisor=None,
-    ):  # pylint: disable=too-many-arguments,unused-argument
-        """
-        Launch a test session through Lauterbach Trace32.
-
-        Args:
-            run_bin (str): Path to the main runtime binary.
-            interrupt_flags (object): Interrupt-related runtime options.
-            guest_bins (str | None): Directory containing guest binaries.
-            guest_os (str): Guest OS type.
-            hypervisor (str | None): Hypervisor selection.
-
-        Returns:
-            subprocess.Popen: Result from the command launcher.
-        """
-        launch_script_path = os.path.join(CUR_DIR, "s32z270", "t32.cmm")
-        windows_script_path = os.path.join(CUR_DIR, "s32z270", "windows.cmm")
-
-        cmd = ["t32marm", "-s", launch_script_path, windows_script_path]
-
+    def lg_boot(self, session, run_bin, guests_bins=None, hypervisor=None):
+        """Power cycle the board and load the run image and guests through TRACE32."""
+        images = []
         if hypervisor is not None and hypervisor != "none":
-            run_elf = run_bin.replace(".bin", ".elf")
             run_img = os.path.join(self.firmware_dir, "run.elf")
-            shutil.copy(run_elf, run_img)
-            cmd.append(run_img)
-
-        if guest_bins:
-            for guest_bin in os.listdir(guest_bins):
-                if guest_bin.endswith(".elf"):
-                    cmd.append(os.path.join(guest_bins, guest_bin))
-
-        return super().run_command(cmd, log_tab_level=2)
+            shutil.copy(run_bin.replace(".bin", ".elf"), run_img)
+            images.append(run_img)
+        images += guest_elfs(guests_bins)
+        script = os.path.join(CUR_DIR, "s32z270", "t32.cmm")
+        session.boot([(script, None)] + [(image, None) for image in images])

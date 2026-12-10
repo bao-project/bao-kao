@@ -9,14 +9,6 @@ import os
 from abc import ABC, abstractmethod
 
 
-def _serial_port(value):
-    """Normalize and validate a serial port CLI value."""
-    port = value.strip()
-    if not port:
-        raise argparse.ArgumentTypeError("serial port path cannot be empty")
-    return port
-
-
 class InputProvider(ABC):  # pylint: disable=too-few-public-methods
     """Interface for runtime configuration providers."""
 
@@ -108,15 +100,54 @@ class CLI(InputProvider):
         )
 
         parser.add_argument(
-            "--serial-port",
-            action="append",
-            type=_serial_port,
-            metavar="PATH",
+            "--lg-env",
+            metavar="YAML",
+            default=os.environ.get("LG_ENV"),
             help=(
-                "Override a physical platform's default serial port. "
-                "Repeat this option for platforms that use multiple ports."
+                "labgrid environment file describing the board (console, power, "
+                "loader). Defaults to $LG_ENV. Required for a physical board; "
+                "emulated platforms run on this machine without it."
             ),
+        )
+
+        parser.add_argument(
+            "--lg-place",
+            metavar="NAME",
+            default=os.environ.get("LG_PLACE"),
+            help="labgrid place to use with a remote environment. Defaults to $LG_PLACE.",
+        )
+
+        parser.add_argument(
+            "--remote",
+            action="store_true",
+            default=os.environ.get("KAO_REMOTE", "").lower() in ("1", "y", "yes", "true"),
+            help=(
+                "Run on a board of the labgrid lab described in ~/.config/kao/lab.yaml: "
+                "kao reserves a free board of the platform, runs and gives it back. "
+                "Defaults to $KAO_REMOTE."
+            ),
+        )
+
+        parser.add_argument(
+            "--lab-tries",
+            type=int,
+            metavar="N",
             default=None,
+            help="With --remote: how often to try when every board is taken (default 10).",
+        )
+
+        parser.add_argument(
+            "--lab-wait",
+            type=float,
+            metavar="SECONDS",
+            default=None,
+            help="With --remote: seconds between tries (default 30).",
+        )
+
+        parser.add_argument(
+            "--flash",
+            action="store_true",
+            help="Write the boot firmware to the labgrid board before running.",
         )
 
         parser.add_argument(

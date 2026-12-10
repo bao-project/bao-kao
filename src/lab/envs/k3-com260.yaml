@@ -1,0 +1,72 @@
+# SpacemiT K3 CoM260 on this machine, booted from an SD card behind a
+# USB-SD-Mux. The board's internal storage (vendor Linux) is not touched.
+#
+# Connect:
+#   1. the USB-SD-Mux in the board's SD slot, its USB cable to this machine,
+#      with an SD card in the mux;
+#   2. a USB serial adapter (CH340) on the board's debug header, to this
+#      machine;
+#   3. the board's supply.
+#
+# Software:
+#   1. pip install -r requirements.txt (labgrid, bao-labgrid-boards);
+#   2. usbsdmux (pip install usbsdmux), mkimage (u-boot-tools), mke2fs
+#      (e2fsprogs) and sgdisk (gdisk) in PATH;
+#   3. to let kao build the firmware: riscv64-unknown-linux-gnu- in PATH.
+#
+# Run:
+#   make tests PLATFORM=k3-com260
+#   make tests PLATFORM=k3-com260 KAO_REMOTE=y    # a board of a lab: its devices and power
+#                                                # socket replace the ones here
+#
+# Works as it is with one such board plugged in: the devices are matched by
+# type, and kao tells you what is missing and when to switch the power. Copy
+# the file and edit the copy (LG_ENV=<copy>) to add ID_SERIAL_SHORT to the
+# matches, when two boards of this kind share the machine (labgrid takes the
+# first match), or a power socket.
+imports:
+  - bao_labgrid_boards
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_VENDOR_ID: "1a86"        # CH340
+          speed: 115200
+      - USBSDMuxDevice:
+          match:
+            ID_VENDOR_ID: "0424"        # the mux's USB hub
+      # - NetworkPowerPort:           # a switchable socket, with NetworkPowerDriver below
+      #     model: shelly_gen2
+      #     host: http://192.168.1.20
+      #     index: 0
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      ManualPowerDriver: {}           # kao asks you to switch the board off and on
+      # NetworkPowerDriver:
+      #   delay: 3.0
+      USBSDMuxDriver: {}
+      USBStorageDriver: {}
+      SDCardStrategy:
+        card:
+          size: 48M
+          raw:                        # offsets in KiB, fixed by the K3 boot ROM and FSBL
+            u-boot-env.bin: 640
+            bootinfo_block.bin: 1024
+            FSBL.bin: 1536
+            fw_dynamic.itb: 7168
+            u-boot.itb: 8192
+          partition:
+            start: 12288
+            size: 32M
+            label: bootfs
+            files: [boot.scr, u-boot.itb]
+            payload: bao.itb          # the name boot.scr looks for
+    options:
+      tools: [usbsdmux, mkimage, mke2fs, sgdisk]
+      connect:
+        console0: "plug the serial adapter on the board's debug header into this machine"
+        USBSDMuxDevice: "plug the USB-SD-Mux into this machine"

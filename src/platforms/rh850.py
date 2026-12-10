@@ -10,13 +10,14 @@ import subprocess
 import sys
 
 cur_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.abspath(os.path.join(cur_dir, "../firmware")))
 sys.path.append(os.path.abspath(os.path.join(cur_dir, "../toolchains")))
+sys.path.append(os.path.abspath(os.path.join(cur_dir, "../")))
 
 from v850_elf import v850_elf  # pylint: disable=wrong-import-position
+from generic_platform import generic_platform  # pylint: disable=wrong-import-position
 
 
-class rh850:  # pylint: disable=invalid-name
+class rh850(generic_platform):  # pylint: disable=invalid-name
     """Platform definition for the RH850 target."""
 
     def __init__(self, wrkdir):
@@ -26,6 +27,7 @@ class rh850:  # pylint: disable=invalid-name
         Args:
             wrkdir (str): Working directory used by the framework.
         """
+        super().__init__(wrkdir)
         self.firmware_dir = f"{wrkdir}/platforms/firmware"
         self.firmware = {}
         self.toolchain = f"{wrkdir}/toolchains/v850_elf"
@@ -58,12 +60,14 @@ class rh850:  # pylint: disable=invalid-name
         self.build_toolchain()
 
     @staticmethod
-    def launch_test(bao_img, _interrupt_flags, guest_os="baremetal"):
-        """
-        Launch a test for the RH850 platform.
-
-        Args:
-            bao_img (str): Path to the Bao image.
-            _interrupt_flags (dict | None): Unused interrupt-related runtime options.
-            guest_os (str): Guest OS type.
-        """
+    def lg_boot(session, run_bin, guests_bins=None, _hypervisor=None):
+        """Power cycle the board, program the guests and the run image and reset into them."""
+        images = []
+        if guests_bins and os.path.isdir(guests_bins):
+            images = [
+                (os.path.join(guests_bins, name), None)
+                for name in sorted(os.listdir(guests_bins))
+                if name.endswith(".hex")
+            ]
+        images.append((run_bin, "0x0"))
+        session.boot(images)

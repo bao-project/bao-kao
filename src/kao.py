@@ -52,6 +52,7 @@ print_log = getattr(constants_module, "print_log")
 set_log_level = getattr(importlib.import_module("constants"), "set_log_level")
 bao = getattr(importlib.import_module("hypervisor.bao.bao"), "bao")
 config_renderer_module = importlib.import_module("hypervisor.bao.config_renderer")
+LabgridSession = getattr(importlib.import_module("lab.session"), "LabgridSession")
 read_config = getattr(config_renderer_module, "read_config")
 write_config = getattr(config_renderer_module, "write_config")
 available_envs = getattr(config_renderer_module, "available_envs")
@@ -86,6 +87,18 @@ def _resolve_platform_class(platforms, platform_name):
             return platform_class
     return None
 
+def default_lg_env(platform_name):
+    """The environment file kao ships for a board of this platform."""
+    envs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab", "envs")
+    for candidate in _platform_name_candidates(platform_name):
+        path = os.path.join(envs, f"{candidate}.yaml")
+        if os.path.isfile(path):
+            print_log("INFO", f"No --lg-env given: using {path}", tab_level=0)
+            return path
+    raise RuntimeError(
+        f"no labgrid environment for {platform_name}: pass --lg-env <file> (or set $LG_ENV)"
+    )
+
 def prepare_wrkdir(wrkdir):
     """Create or validate a working directory owned by Bao Kao."""
     wrkdir = os.path.abspath(wrkdir)
@@ -113,6 +126,7 @@ class TestFramework:
         self.list_obj = []
         self.test_cfg = {}
         self.runtime_config = {}
+        self.lab = None
         self.tests = []
         self.tests_to_run = []
         self.plats = []
@@ -437,11 +451,16 @@ class TestFramework:
             "echo": args.echo,
             "platform": args.platform,
             "platform_args": args.plat_virt_args,
-            "serial_ports": args.serial_port,
             "firmware_build": not args.no_firmware_build,
             "toolchain_build": not args.no_toolchain_build,
             "hypervisor": args.hypervisor,
             "hypervisor_srcs": args.hyp_srcs,
+            "lg_env": args.lg_env,
+            "lg_place": args.lg_place,
+            "remote": args.remote,
+            "lab_tries": args.lab_tries,
+            "lab_wait": args.lab_wait,
+            "flash": args.flash,
         }
 
     def launch_test(
@@ -456,62 +475,58 @@ class TestFramework:
 
         guests_bins = os.path.join(self.wrkdir, "guests", "build")
 
-        if platform.is_emulated:
-            proc = None
+        if self.lab is not None:
             try:
-                proc, _stderr_path, _errf, serial_ports = platform.launch_test(
-                    run_bin, irq_flags, guests_bins, setup, self.hypervisor
+                board = self.lab.place or "the board"
+                print_log("INFO", f"Booting {board} and running the tests ...", tab_level=0)
+                platform.lg_boot(self.lab, run_bin, guests_bins, self.hypervisor)
+                log_threads = logger_inst.connect_to_platform_port(
+                    self.lab.console_readers(), echo
                 )
-
-                if proc.poll() is not None:
-                    raise RuntimeError("QEMU died before serial connection")
-                log_threads = logger_inst.connect_to_platform_port(serial_ports, echo)
-
-                logger_inst.wait_for_finish(
-                    log_threads,
-                    timeout=platform.boot_timeout,
-                )
+                logger_inst.wait_for_finish(log_threads, timeout=platform.boot_timeout)
                 logger_inst.check_results()
             finally:
-                if proc is not None and proc.poll() is None:
-                    try:
-                        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                    except (OSError, ProcessLookupError):
-                        proc.terminate()
-                    try:
-                        proc.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-                        except (OSError, ProcessLookupError):
-                            proc.kill()
-                        proc.wait(timeout=5)
+                self.lab.off()
+            return
 
-                platform_cleanup = getattr(platform, "cleanup", None)
-                if callable(platform_cleanup):
-                    platform_cleanup()
+        if not platform.is_emulated:
+            raise RuntimeError(
+                "physical boards are driven through labgrid: pass --lg-env <file> (or set $LG_ENV)"
+            )
 
-        else:
-            serial_ports = self.runtime_config.get("serial_ports") or platform.get_serial_ports()
-            log_threads = logger_inst.connect_to_platform_port(serial_ports, echo)
-            proc = platform.launch_test(
+        proc = None
+        try:
+            proc, _stderr_path, _errf, serial_ports = platform.launch_test(
                 run_bin, irq_flags, guests_bins, setup, self.hypervisor
             )
 
-            logger_inst.wait_for_finish(log_threads)
+            if proc.poll() is not None:
+                raise RuntimeError("QEMU died before serial connection")
+            log_threads = logger_inst.connect_to_platform_port(serial_ports, echo)
 
-            if proc.poll() is None:
-                proc.terminate()
-                proc.wait(timeout=5)
-
-            if proc.returncode != 0:
-                err = proc.stderr.read() if proc.stderr else ""
-                raise RuntimeError(f"Command failed: {err}")
+            logger_inst.wait_for_finish(
+                log_threads,
+                timeout=platform.boot_timeout,
+            )
             logger_inst.check_results()
+        finally:
+            if proc is not None and proc.poll() is None:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                except (OSError, ProcessLookupError):
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    except (OSError, ProcessLookupError):
+                        proc.kill()
+                    proc.wait(timeout=5)
 
-        if not serial_ports:
-            print("[INFO] No serial ports returned by platform. Skipping logger and cleanup.")
-            return
+            platform_cleanup = getattr(platform, "cleanup", None)
+            if callable(platform_cleanup):
+                platform_cleanup()
 
     def cleanup(self):
         marker = os.path.join(self.wrkdir, WRKDIR_MARKER)
@@ -668,8 +683,29 @@ def launch_group(kao_runner, platform, wrkdir, setup, grouped_tests):
         platform,
     )
 
-    if kao_runner.runtime_config.get("firmware_build", True):
+    firmware_build = kao_runner.runtime_config.get("firmware_build", True)
+    if firmware_build:
         platform.build_firmware(run_bin, interrupt_flags)
+
+    if kao_runner.lab is not None:
+        flash_image = getattr(platform, "firmware_image", None)
+        if flash_image and not os.path.isfile(flash_image):
+            raise FileNotFoundError(f"{flash_image} missing; run without --no-firmware-build")
+        flash_requested = kao_runner.runtime_config.get("flash")
+        if flash_image is None:
+            if flash_requested:
+                raise RuntimeError("--flash: this platform has no boot firmware to write")
+        elif not kao_runner.lab.flashed and (firmware_build or flash_requested):
+            if kao_runner.lab.has_storage():
+                kao_runner.lab.flash(flash_image)
+            elif flash_requested:
+                raise RuntimeError(
+                    "--flash: the labgrid target has no driver that can write the boot medium"
+                )
+            else:
+                # boot media kao cannot reach (an SD card in the slot) are provisioned by hand
+                print_log("INFO", f"No storage driver on the target; the board must boot {flash_image}.", tab_level=1)
+                kao_runner.lab.flashed = True
 
     kao_runner.launch_test(
         run_bin,
@@ -744,7 +780,30 @@ def main():
         f"on platform {kao_runner.runtime_config['platform']}...",
         tab_level=0,
     )
-    launch_tests(kao_runner, kao_runner.tests_to_run, plat, wrkdir)
+    if plat.is_emulated:
+        if kao_runner.runtime_config.get("lg_env"):
+            print_log("WARNING", "--lg-env ignored: emulated platforms run on this machine", tab_level=0)
+    else:
+        config = kao_runner.runtime_config
+        remote = None
+        if config.get("remote"):
+            remote = {
+                "platforms": _platform_name_candidates(_get_platform_name(plat)),
+                "tries": config.get("lab_tries"),
+                "wait": config.get("lab_wait"),
+            }
+        if not config.get("lg_env"):
+            config["lg_env"] = default_lg_env(config["platform"])
+        print_log("INFO", "Opening labgrid session ...", tab_level=0)
+        kao_runner.lab = LabgridSession(config["lg_env"], config.get("lg_place"), remote)
+
+    try:
+        if kao_runner.lab is not None:
+            kao_runner.lab.open()
+        launch_tests(kao_runner, kao_runner.tests_to_run, plat, wrkdir)
+    finally:
+        if kao_runner.lab is not None:
+            kao_runner.lab.close()
 
     kao_runner.cleanup()
 

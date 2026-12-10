@@ -1,0 +1,62 @@
+# ZCU104 on this machine, booted over JTAG. Nothing is written to the board.
+#
+# Connect:
+#   1. boot-mode switches SW6 all ON (JTAG);
+#   2. micro-USB J164 (JTAG and UART) to this machine;
+#   3. the 12 V supply. No SD card, no Ethernet.
+#
+# Software:
+#   1. pip install -r requirements.txt (labgrid, bao-labgrid-boards);
+#   2. xsdb, from Vivado, Vitis or Vivado Lab, in PATH or named under "tools".
+#
+# Run:
+#   make tests PLATFORM=zcu104
+#   make tests PLATFORM=zcu104 KAO_REMOTE=y    # a board of a lab: its devices, power
+#                                             # socket and tools replace the ones here
+#
+# Works as it is with one such board plugged in: the devices are matched by
+# type, and kao tells you what is missing and when to switch the power. Copy
+# the file and edit the copy (LG_ENV=<copy>) to add ID_SERIAL_SHORT to the
+# matches, when two boards of this kind share the machine (labgrid takes the
+# first match), or a power socket.
+imports:
+  - bao_labgrid_boards
+targets:
+  main:
+    resources:
+      - USBSerialPort:
+          name: console0
+          match:
+            ID_VENDOR_ID: "0403"
+            ID_MODEL_ID: "6011"
+            ID_USB_INTERFACE_NUM: "01"
+      - USBFlashableDevice:
+          name: jtag
+          match:
+            ID_VENDOR_ID: "0403"
+            ID_MODEL_ID: "6011"
+      # - NetworkPowerPort:           # a switchable socket, with NetworkPowerDriver below
+      #     model: shelly_gen2
+      #     host: http://192.168.1.20
+      #     index: 0
+    drivers:
+      SerialDriver:
+        bindings:
+          port: console0
+      ManualPowerDriver: {}           # kao asks you to power cycle the board
+      # NetworkPowerDriver:
+      #   delay: 3.0
+      ZynqMPJTAGBootDriver: {}
+      UBootDriver:
+        prompt: "ZynqMP> "
+        autoboot: "Hit any key to stop autoboot"
+        interrupt: "\n"
+        login_timeout: 60
+      UBootLoaderStrategy: {}
+    options:
+      tools: [xsdb]
+      connect:
+        console0: "plug the board's micro-USB J164 into this machine and power the board"
+        jtag: "plug the board's micro-USB J164 into this machine and power the board"
+# tools:
+#   xsdb: /opt/xilinx/Vivado/2023.1/bin/xsdb
