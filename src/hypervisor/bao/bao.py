@@ -55,11 +55,14 @@ class Bao(GenericHypervisor):
         env,
     ):
         """Build Bao for the selected platform and configuration."""
+        target = [f"PLATFORM={platform}", f"CONFIG={config_name}"]
+        # Bao builds in its own tree, where the output of earlier runs stays:
+        # built for another guest or work directory, it is not always redone.
+        run_cmd(["make", "clean", *target], cwd=self.srcs_path, env=env)
         make_cmd = [
             "make",
-            f"PLATFORM={platform}",
+            *target,
             f"CONFIG_REPO={config_repo}",
-            f"CONFIG={config_name}",
             f"CPPFLAGS=-DBAO_WRKDIR_IMGS={wrkdir_imgs}",
         ]
         run_cmd(make_cmd, cwd=self.srcs_path, env=env)
