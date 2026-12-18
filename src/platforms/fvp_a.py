@@ -27,6 +27,7 @@ for _search_path in (SRC_DIR, TOOLCHAINS_DIR, FIRMWARE_DIR):
 
 
 print_log = getattr(importlib.import_module("constants"), "print_log")
+fvp_terminal_args = getattr(importlib.import_module("generic_platform"), "fvp_terminal_args")
 Aarch64NoneElf = getattr(importlib.import_module("aarch64_none_elf"), "aarch64_none_elf",)
 GenericEmulator = getattr(importlib.import_module("generic_platform"), "generic_emulator",)
 UBoot = getattr(importlib.import_module("uboot"), "uboot")
@@ -196,7 +197,7 @@ class FvpA(GenericEmulator):  # pylint: disable=too-many-instance-attributes
         for uart_idx in (0, 1, 2):
             uart_args.extend(
                 ["-C", f"bp.pl011_uart{uart_idx}.uart_enable=1"])
-        return uart_args
+        return uart_args + fvp_terminal_args()
 
     # ------------------------------------------------------------------
     # Launch
