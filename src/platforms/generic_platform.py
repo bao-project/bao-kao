@@ -149,6 +149,18 @@ def guest_elfs(guests_bins):
     )
 
 
+def fvp_terminal_args():
+    """
+    Model arguments that give each terminal of an FVP its own port, 5000 plus
+    its number: left to itself the model hands out the ports from 5000 in the
+    order its terminals happen to start.
+    """
+    args = []
+    for terminal in range(4):
+        args.extend(["-C", f"bp.terminal_{terminal}.start_port={5000 + terminal}"])
+    return args
+
+
 class generic_platform:  # pylint: disable=invalid-name,too-few-public-methods
     """Base platform abstraction shared by real boards and emulators."""
 
