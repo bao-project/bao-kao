@@ -53,7 +53,7 @@ class Baremetal:  # pylint: disable=too-many-instance-attributes
         self.bin_name = bin_name
 
         self.git_url = "https://github.com/bao-project/bao-baremetal-test.git"
-        self.git_rev = "2b14d908026f18254333230d457fb8f04d4a6ff4"
+        self.git_rev = "51af414945b08352198213e2cba69b6d051f3ba1"
 
         self.use_local_repo = bool(local_repo_path)
         self.local_repo_path = local_repo_path
